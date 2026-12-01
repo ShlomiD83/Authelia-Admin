@@ -8,6 +8,12 @@ entries are headed by date. Changes not yet in a published image are listed unde
 
 Nothing yet.
 
+## 2026-12-01 (image `2026.12.01-0740`)
+
+### Changed
+- Configuration editor: CodeMirror updates (@codemirror/commands 6.11.2, @codemirror/search 6.7.3,
+  @codemirror/view 6.44.2).
+
 ## 2026-11-26 (image `2026.11.26-2020`)
 
 ### Fixed
