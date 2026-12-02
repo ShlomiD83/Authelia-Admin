@@ -6,6 +6,10 @@ entries are headed by date. Changes not yet in a published image are listed unde
 
 ## Unreleased
 
+Nothing yet.
+
+## 2026-12-02 (image `2026.12.02-1829`)
+
 ### Added
 - Installable as an app: a web app manifest and app icons, so Chrome and Edge on the desktop open it in its own
   window (no tabs or address bar), like on phones. The window's title bar follows the light/dark theme.
