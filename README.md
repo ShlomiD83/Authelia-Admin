@@ -32,6 +32,7 @@ Runs as a single container with a distroless runtime image and no pinned Autheli
 - Set or generate passwords, hashed with argon2id in Authelia's own format (t=3, m=64 MiB, p=4); plain passwords are never stored
 - Per-user **Reset 2FA**: removes TOTP and WebAuthn registrations from Authelia's SQLite database through the Authelia CLI
 - Search, stats and avatars on the Users page
+- After a user change, an offer to restart Authelia, which reads `users_database.yml` only at start (skipped when Authelia watches the file)
 
 **Configuration**
 - Edit `configuration.yml` in the browser; YAML syntax check plus `authelia validate-config` before saving
@@ -46,7 +47,8 @@ Runs as a single container with a distroless runtime image and no pinned Autheli
 - Admin action log: every change made through this app (and admin sign-ins) with time, IP and details, shown on the Activity page
 - Open a configuration backup in the editor to review, adjust and save it with validation
 - Won't silently overwrite changes made elsewhere: if `configuration.yml` changed on disk (for example over SSH) after you opened the page, Save stops and shows the difference, and you choose to load the current file or overwrite it
-- **Show changes**: diff of your edit against the current file before you save- Optional **Restart Authelia** button (no Docker socket needed, see [Restart button](#restart-authelia-from-the-ui)), with a live status that confirms Authelia came back up
+- **Show changes**: diff of your edit against the current file before you save
+- Optional **Restart Authelia** button (no Docker socket needed, see [Restart button](#restart-authelia-from-the-ui)), with a live status that confirms Authelia came back up
 
 **Backups**
 - Automatic timestamped backup on every save, restore and delete, grouped by category (Configuration, Users, Database)
@@ -235,7 +237,8 @@ itself. This works with plain Docker Compose and Portainer; no Swarm is needed.
    If you already use passkeys, put your **current** `SECRET_KEY` in the file rather than a new one: it signs
    the stored passkeys, and a different key makes them untrusted.
    The storage encryption key is only needed if it isn't written in `configuration.yml`; use the same value
-   Authelia uses.
+   Authelia uses. If it **is** in `configuration.yml`, leave it out: Authelia refuses a key defined in two
+   places ("it's already defined in other configuration sources").
 
 2. **Edit the compose file** (the example `docker-compose.yml` has all three parts, commented out):
 
@@ -480,6 +483,8 @@ GitHub pauses scheduled workflows in repositories with no activity for 60 days (
 | "Invalid credentials" with a hash | The `$` signs were not doubled (`$$`) in compose. Use the command above or `ADMIN_PASSWORD_HASH_FILE`. |
 | Container exits with "Cannot read …_FILE" | The file is missing, or the `user:` UID can't read it (`sudo chown` it to that UID, mode 600). The message names the variable and path. |
 | Everyone is logged out after a restart | Neither `SECRET_KEY` nor `SECRET_KEY_FILE` is set. |
+| A new user gets "Incorrect username or password" (Authelia's log: `user not found`), or only the old password works after a change | Authelia hasn't reloaded `users_database.yml`: it reads it only at start unless `authentication_backend.file.watch: true` is set. Restart Authelia (the Users page offers it after each change), or set `watch: true` and restart once. |
+| Validation fails with "error loading secret into key 'storage.encryption_key': it's already defined in other configuration sources" | `AUTHELIA_STORAGE_ENCRYPTION_KEY_FILE` is set while the key is also in `configuration.yml`. Remove the `_FILE` variable (the CLI reads the key from `configuration.yml`), or take the key out of `configuration.yml` for both containers. |
 | `TemplateNotFound` / Internal Server Error | Source folders are not readable by the container user (for example mode `0500`). Run `chmod -R u+rwX,go+rX app` and rebuild. |
 | Passkey button missing or fails | Needs `ADMIN_RP_ID` and `ADMIN_ORIGIN`, HTTPS, and the exact domain in the address bar. |
 | "Restart failed" | The Docker API restart didn't work; the message says why (proxy unreachable, request refused, wrong container name, or no socket). Add `RESTART_FLAG_FILE` as a fallback, or use the flag-file mode. |
