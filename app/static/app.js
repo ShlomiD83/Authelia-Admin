@@ -9,6 +9,19 @@
   var t = stored();
   if (t === "light" || t === "dark") root.setAttribute("data-theme", t);
 
+  // Installed-app title bar: follows the device by default (meta tags with media queries in base.html),
+  // or the light/dark theme picked here.
+  var COLORS = { light: "#f4f5fa", dark: "#0f1117" };
+  function syncThemeColor() {
+    var picked = root.getAttribute("data-theme");
+    document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) {
+      var own = /light/.test(m.getAttribute("media") || "") ? COLORS.light : COLORS.dark;
+      m.setAttribute("content", picked ? COLORS[picked] : own);
+    });
+  }
+  syncThemeColor();
+  new MutationObserver(syncThemeColor).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+
   function isDark() {
     var t = root.getAttribute("data-theme");
     if (t) return t === "dark";

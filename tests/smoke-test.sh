@@ -54,6 +54,10 @@ done
 check "container starts and /healthz answers" [ "$up" = 1 ]
 [ "$up" = 1 ] || exit 1
 
+# Browsers fetch the app manifest without cookies; it must not redirect to the sign-in page
+check "app manifest is served without signing in" bash -c \
+  "curl -fs -o /dev/null -w '%{http_code} %{content_type}' '$B/static/manifest.webmanifest' | grep -q '^200 application/manifest+json'"
+
 # helpers: GET/POST with the session cookie; the last response body is in $WORK/body, final URL in $WORK/url
 get()  { curl -s -L -b "$JAR" -c "$JAR" -o "$WORK/body" -w '%{url_effective} %{http_code}' "$B$1" > "$WORK/url"; }
 post() { local path="$1"; shift; curl -s -L -b "$JAR" -c "$JAR" -o "$WORK/body" -w '%{url_effective} %{http_code}' "$@" "$B$path" > "$WORK/url"; }

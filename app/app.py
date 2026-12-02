@@ -159,6 +159,9 @@ ph = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=4, hash_len=32, 
 if not (ADMIN_PASSWORD or ADMIN_PASSWORD_HASH):
     raise SystemExit("Set ADMIN_PASSWORD or ADMIN_PASSWORD_HASH (argon2id) to protect this UI.")
 
+import mimetypes
+mimetypes.add_type("application/manifest+json", ".webmanifest")   # served from /static for app installs
+
 app = Flask(__name__)
 
 # Behind a reverse proxy every request seems to come from the proxy, so the login lockout would count

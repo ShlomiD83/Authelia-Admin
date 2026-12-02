@@ -296,6 +296,10 @@ Replace `authelia` in `-allowPOST` with your Authelia container name. The proxy 
 - **Configuration and users:** Backups page, open the file, review "Changes if restored", click **Restore**. The current file is backed up first.
 - **Database:** download the backup, stop Authelia, replace the SQLite file, start Authelia. Database backups contain 2FA secrets (encrypted with your storage encryption key); keep that key separately.
 
+### Install as an app
+
+In Chrome or Edge, click the install icon at the right end of the address bar (or find *Install* in the browser menu: under *Cast, save and share* in Chrome, under *Apps* in Edge); on a phone, *Add to home screen*. It opens in its own window without the browser's tabs and address bar. Browsers only offer this over **HTTPS** (or `localhost`): over plain `http://<ip>:8080` you get a shortcut that opens in a normal tab. If you installed it before this was supported, uninstall it and install it again.
+
 ### Put it behind a reverse proxy
 
 Terminate TLS at your proxy and forward to the container (`http://authelia-admin:8080` on a shared Docker network, or `127.0.0.1:8080`). Set `COOKIE_SECURE: "true"`. If the proxy is the only path to the container, you can set `TRUST_PROXY: "1"` for a per-client login lockout.

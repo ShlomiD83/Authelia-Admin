@@ -7,6 +7,11 @@
 <meta name="color-scheme" content="light dark">
 <title>Authelia Admin</title>
 <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+<!-- installable as an app (Chrome/Edge "Install", phone "Add to home screen") in its own window -->
+<link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png') }}">
+<meta name="theme-color" content="#f4f5fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1117" media="(prefers-color-scheme: dark)">
 <script src="{{ url_for('static', filename='app.js') }}"></script>
 {% block head %}{% endblock %}
 <style>
