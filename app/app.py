@@ -1832,6 +1832,8 @@ def export_zip():
 
 IMPORT_KINDS = {"config": "configuration.yml", "users": "users_database.yml", "db": "database",
                 "passkeys": "admin passkeys"}
+IMPORT_TEXT_LIMIT = 5 * 1024 * 1024      # unpacked size limits for files in an imported zip
+IMPORT_DB_LIMIT = 200 * 1024 * 1024
 
 
 @app.route("/backups/import", methods=["POST"])
@@ -1871,7 +1873,27 @@ def import_zip():
     if not todo:
         flash("The zip doesn't contain the chosen parts (" + ", ".join(missing) + ").", "error")
         return back
-    data = {k: z.read(found[k]) for k in todo}
+    # Unpack with a size cap, reading in chunks so a zip bomb (or a zip that lies about its sizes) can't fill memory
+    data = {}
+    for k in todo:
+        limit = IMPORT_DB_LIMIT if k == "db" else IMPORT_TEXT_LIMIT
+        if found[k].file_size > limit:
+            data = None
+        else:
+            chunks, size = [], 0
+            with z.open(found[k]) as fh:
+                while chunk := fh.read(1024 * 1024):
+                    size += len(chunk)
+                    if size > limit:
+                        data = None
+                        break
+                    chunks.append(chunk)
+            if data is not None:
+                data[k] = b"".join(chunks)
+        if data is None:
+            flash(f"Not imported: {IMPORT_KINDS[k]} in the zip is larger than {limit // (1024 * 1024)} MB "
+                  "when unpacked.", "error")
+            return back
 
     # check everything before changing anything
     try:
@@ -2009,5 +2031,7 @@ def headers(resp):
     resp.headers["X-Frame-Options"] = "DENY"
     resp.headers["X-Content-Type-Options"] = "nosniff"
     resp.headers["Cache-Control"] = "no-store"
-    resp.headers["Content-Security-Policy"] = "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'"
+    resp.headers["Referrer-Policy"] = "same-origin"
+    resp.headers["Content-Security-Policy"] = ("default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; "
+                                               "frame-ancestors 'none'; base-uri 'self'; form-action 'self'")
     return resp

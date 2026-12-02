@@ -118,6 +118,23 @@ NEW_HASH="$(grep -A6 '^  bob:' "$DATA/users_database.yml" | grep password)"
 check "setting a password stores a new argon2id hash" bash -c "[ '$OLD_HASH' != '$NEW_HASH' ] && echo '$NEW_HASH' | grep -q 'argon2id'"
 check "actions are recorded in the admin log" bash -c "grep -q 'Configuration saved' '$DATA/admin_audit.log' && grep -q 'Password set' '$DATA/admin_audit.log'"
 
+echo "Security"
+curl -s -D "$WORK/headers" -o /dev/null "$B/login"
+check "security headers are sent" bash -c "grep -qi '^referrer-policy: same-origin' '$WORK/headers' && \
+  grep -i '^content-security-policy:' '$WORK/headers' | grep -q \"frame-ancestors 'none'\""
+# a zip whose users_database.yml unpacks to 6 MB (over the 5 MB limit); built with the image's own Python
+docker exec "$NAME" python -c "import io, sys, zipfile; b = io.BytesIO(); z = zipfile.ZipFile(b, 'w', zipfile.ZIP_DEFLATED); \
+z.writestr('users_database.yml', 'users: {}\n' + '#' * (6 * 1024 * 1024)); z.close(); sys.stdout.buffer.write(b.getvalue())" \
+  > "$WORK/big.zip"
+BIG="$WORK/big.zip"
+if command -v cygpath >/dev/null 2>&1; then BIG="$(cygpath -m "$BIG")"; fi   # Windows curl needs a Windows path
+BEFORE="$(md5sum < "$DATA/users_database.yml")"
+get /backups
+T="$(csrf)"
+post /backups/import -F "csrf=$T" -F "parts=users" -F "archive=@$BIG;type=application/zip"
+check "an import that unpacks too large is refused" bash -c "grep -q 'larger than 5 MB' '$WORK/body' && \
+  [ \"\$(md5sum < '$DATA/users_database.yml')\" = '$BEFORE' ]"
+
 echo "Container"
 check "no errors in the container log" bash -c "! docker logs '$NAME' 2>&1 | grep -qE 'Traceback|ERROR in app'"
 

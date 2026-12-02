@@ -6,7 +6,11 @@ entries are headed by date. Changes not yet in a published image are listed unde
 
 ## Unreleased
 
-Nothing yet.
+### Security
+- Import refuses a zip whose files unpack too large (5 MB for the configuration, users and passkeys files,
+  200 MB for the database), so a crafted zip can no longer use up the container's memory.
+- Extra security headers: `Referrer-Policy: same-origin`, and `frame-ancestors 'none'`, `base-uri 'self'` and
+  `form-action 'self'` in the content security policy.
 
 ## 2026-12-02 (image `2026.12.02-1829`)
 
