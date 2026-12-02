@@ -6,6 +6,10 @@ entries are headed by date. Changes not yet in a published image are listed unde
 
 ## Unreleased
 
+Nothing yet.
+
+## 2026-12-02 (image `2026.12.02-2205`)
+
 ### Added
 - Secrets from files (Docker or Compose secrets): `SECRET_KEY_FILE`, `ADMIN_TOTP_SECRET_FILE` and
   `ADMIN_PASSWORD_FILE`, like the existing `ADMIN_PASSWORD_HASH_FILE`, so the values stay out of the compose file
