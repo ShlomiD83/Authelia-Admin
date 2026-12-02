@@ -111,7 +111,8 @@ get /users/alice
 T="$(csrf)"
 post /users/alice --data-urlencode "csrf=$T" --data-urlencode "displayname=Alice Changed" \
      --data-urlencode "email=alice@example.com" --data-urlencode "groups=admins"
-check "saving a user returns to the Users list" landed_on "/users"
+check "saving a user returns to the Users list" landed_on "/users?changed=1"
+check "the Users list offers an Authelia restart (users file not watched)" body_has "Users changed"
 check "the user change is in users_database.yml" grep -q "Alice Changed" "$DATA/users_database.yml"
 OLD_HASH="$(grep -A6 '^  bob:' "$DATA/users_database.yml" | grep password)"
 get /users/bob
@@ -119,6 +120,15 @@ T="$(csrf)"
 post /users/bob --data-urlencode "csrf=$T" --data-urlencode "action=password" --data-urlencode "password=New-smoke-pw-123"
 NEW_HASH="$(grep -A6 '^  bob:' "$DATA/users_database.yml" | grep password)"
 check "setting a password stores a new argon2id hash" bash -c "[ '$OLD_HASH' != '$NEW_HASH' ] && echo '$NEW_HASH' | grep -q 'argon2id'"
+# with authentication_backend.file.watch: true Authelia reloads the file itself, so no restart prompt
+awk '{print} /^    path: \/config\/users_database.yml/ {print "    watch: true"}' "$DATA/configuration.yml" \
+  > "$WORK/cfg" && cat "$WORK/cfg" > "$DATA/configuration.yml"
+get /users/alice
+T="$(csrf)"
+post /users/alice --data-urlencode "csrf=$T" --data-urlencode "displayname=Alice Watched" \
+     --data-urlencode "email=alice@example.com" --data-urlencode "groups=admins"
+no_prompt() { landed_on "/users" && ! body_has "Users changed"; }
+check "no restart prompt when Authelia watches the users file" no_prompt
 check "actions are recorded in the admin log" bash -c "grep -q 'Configuration saved' '$DATA/admin_audit.log' && grep -q 'Password set' '$DATA/admin_audit.log'"
 
 echo "Security"

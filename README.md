@@ -469,7 +469,7 @@ GitHub pauses scheduled workflows in repositories with no activity for 60 days (
 - Run the container with the hardening options from the example compose file (`read_only`, `cap_drop: [ALL]`, `no-new-privileges`, a `/tmp` tmpfs), and make the reverse proxy the only way in (see [Put it behind a reverse proxy](#put-it-behind-a-reverse-proxy)).
 - Keep a copy of the folder off the host: **Backups → Download export** now and then. The zip holds password hashes, 2FA secrets and the database, so store it privately.
 - The runtime image is Chainguard's distroless Python (no shell, no package manager). The app runs as the non-root user you set with `user:`.
-- Authelia's file backend watches `users_database.yml` (`authentication_backend.file.watch: true`), so user changes apply immediately. Configuration changes need an Authelia restart.
+- User changes apply immediately only if Authelia watches `users_database.yml` (`authentication_backend.file.watch: true`); otherwise Authelia reads it only at start, and the Users page offers a restart after each change. Configuration changes always need an Authelia restart.
 - `authelia validate-config` may report secrets that Authelia receives through environment variables or files as missing, because this container does not have them. Use "Save anyway" if that is the only complaint.
 
 ## Troubleshooting

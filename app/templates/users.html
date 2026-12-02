@@ -6,6 +6,23 @@
   {% if 'admins' in (u.groups or []) %}{% set ns.admins = ns.admins + 1 %}{% endif %}
   {% if u.disabled %}{% set ns.disabled = ns.disabled + 1 %}{% endif %}
 {% endfor %}
+{% if changed %}
+<div class="card" style="border-color:var(--pri)">
+  <h2>Users changed</h2>
+  {% if can_restart %}
+  <p style="margin:0 0 .5rem">Authelia reads the users file only when it starts. Restart it now to apply the change?</p>
+  <div class="row" style="margin-top:.5rem">
+    <form method="post" action="{{ url_for('restart') }}" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn">Restart Authelia now</button>
+    </form>
+    <a class="btn sec" href="{{ url_for('users') }}">Not now</a>
+  </div>
+  {% else %}
+  <p style="margin:0">Authelia reads the users file only when it starts. Restart it to apply the change.</p>
+  {% endif %}
+  <p style="color:var(--mut);margin:.6rem 0 0;font-size:.85rem">To apply user changes without a restart, set <code>watch: true</code> under <code>authentication_backend.file</code> in the configuration and restart Authelia once.</p>
+</div>
+{% endif %}
 <div class="pagehead">
   <h1>Users</h1>
   <a class="btn" href="{{ url_for('user_new') }}">{{ ic('plus') }}New user</a>

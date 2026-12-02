@@ -454,6 +454,23 @@ def save_users(users):
                                             default_flow_style=False))
 
 
+def users_watched():
+    """True if Authelia reloads users_database.yml by itself (authentication_backend.file.watch: true).
+    Otherwise it only reads the file at start, so user changes need a restart."""
+    try:
+        with open(CONFIG_FILE, encoding="utf-8") as fh:
+            cfg = yaml.safe_load(fh) or {}
+        return ((cfg.get("authentication_backend") or {}).get("file") or {}).get("watch") is True
+    except Exception:
+        return False
+
+
+def after_user_change(message):
+    """Back to the Users list after a change; offers a restart when Authelia won't pick it up by itself."""
+    flash(message, "ok")
+    return redirect(url_for("users") if users_watched() else url_for("users", changed=1))
+
+
 def parse_groups(raw):
     return sorted({g.strip() for g in re.split(r"[,\n]", raw or "") if g.strip()})
 
@@ -964,7 +981,8 @@ def dashboard_status():
 @login_required
 def users():
     info = user_security_info()   # 2FA methods and last sign-in per user, from Authelia's database
-    return render_template("users.html", users=load_users(), page="users", sec=info)
+    return render_template("users.html", users=load_users(), page="users", sec=info,
+                           changed=request.args.get("changed") == "1")
 
 
 # ---------- Authelia's database (read-only): sign-ins, bans, 2FA registrations ----------
@@ -1161,8 +1179,7 @@ def user_new():
             }
             save_users(all_users)
             audit("User created", name, "groups: " + (", ".join(all_users[name]["groups"]) or "none"))
-            flash(f"User '{name}' created.", "ok")
-            return redirect(url_for("users"))
+            return after_user_change(f"User '{name}' created.")
     return render_template("user_form.html", user=None, name="", page="users")
 
 
@@ -1179,8 +1196,7 @@ def user_edit(name):
             del all_users[name]
             save_users(all_users)
             audit("User deleted", name)
-            flash(f"User '{name}' deleted.", "ok")
-            return redirect(url_for("users"))
+            return after_user_change(f"User '{name}' deleted.")
         if action == "password":
             pw = request.form.get("password", "")
             err = validate_password(pw)
@@ -1190,8 +1206,7 @@ def user_edit(name):
             u["password"] = ph.hash(pw)
             save_users(all_users)
             audit("Password set", name)
-            flash(f"Password for '{name}' updated.", "ok")
-            return redirect(url_for("users"))
+            return after_user_change(f"Password for '{name}' updated.")
         before = {k: u.get(k) for k in ("displayname", "email", "groups", "disabled")}
         u["displayname"] = request.form.get("displayname", "").strip() or name
         u["email"] = request.form.get("email", "").strip()
@@ -1207,7 +1222,9 @@ def user_edit(name):
                 changes.append(f"{label}: {old} → {new}")
         if changes:
             audit("User updated", name, "; ".join(changes))
-        flash(f"User '{name}' updated." if changes else f"No changes to '{name}'.", "ok")
+        if changes:
+            return after_user_change(f"User '{name}' updated.")
+        flash(f"No changes to '{name}'.", "ok")
         return redirect(url_for("users"))
     return render_template("user_form.html", user=u, name=name, page="users")
 

@@ -6,7 +6,10 @@ entries are headed by date. Changes not yet in a published image are listed unde
 
 ## Unreleased
 
-Nothing yet.
+### Added
+- After creating, editing or deleting a user or setting a password, the Users page offers **Restart Authelia
+  now**, because Authelia reads `users_database.yml` only at start. The prompt is skipped when the
+  configuration has `authentication_backend.file.watch: true`, since Authelia then reloads the file itself.
 
 ## 2026-12-02 (image `2026.12.02-2205`)
 
