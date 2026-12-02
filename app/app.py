@@ -25,6 +25,9 @@ from argon2.exceptions import VerifyMismatchError
 from flask import (Flask, abort, flash, g, has_request_context, jsonify, make_response, redirect, render_template,
                    request, send_from_directory, session, url_for)
 
+
+from secretenv import secret_env, stop
+
 try:  # QR codes for TOTP setup; optional (the secret can always be typed in by hand)
     import segno
 except ImportError:
@@ -102,10 +105,10 @@ def valid_totp_secret(secret):
         return False
 
 
-TOTP_SECRET = _norm_secret(os.environ.get("ADMIN_TOTP_SECRET", ""))
+TOTP_SECRET = _norm_secret(secret_env("ADMIN_TOTP_SECRET"))
 if TOTP_SECRET and not valid_totp_secret(TOTP_SECRET):
-    raise SystemExit("ADMIN_TOTP_SECRET is not a valid base32 secret (at least 16 characters, A-Z and 2-7). "
-                     "Generate one on the Security page, or remove the variable.")
+    stop("The TOTP secret (ADMIN_TOTP_SECRET or ADMIN_TOTP_SECRET_FILE) is not a valid base32 secret "
+                     "(at least 16 characters, A-Z and 2-7). Generate one on the Security page.")
 
 
 def totp_at(secret, counter, digits=6):
@@ -139,25 +142,18 @@ def totp_uri(secret):
     issuer = urllib.parse.quote(RP_NAME)
     return (f"otpauth://totp/{issuer}:{urllib.parse.quote(ADMIN_USER)}?secret={secret}"
             f"&issuer={issuer}&algorithm=SHA1&digits=6&period=30")
-ADMIN_PASSWORD =os.environ.get("ADMIN_PASSWORD", "")
-ADMIN_PASSWORD_HASH = os.environ.get("ADMIN_PASSWORD_HASH", "")
-# Safest way to supply the hash: a file (no compose `$` escaping needed).
-_hash_file = os.environ.get("ADMIN_PASSWORD_HASH_FILE", "")
-if _hash_file:
-    try:
-        with open(_hash_file, encoding="utf-8") as _fh:
-            ADMIN_PASSWORD_HASH = _fh.read().strip()
-    except OSError as _e:
-        raise SystemExit(f"Cannot read ADMIN_PASSWORD_HASH_FILE {_hash_file!r}: {_e}")
+ADMIN_PASSWORD = secret_env("ADMIN_PASSWORD")                 # or ADMIN_PASSWORD_FILE
+# Safest way to supply the hash: a file, ADMIN_PASSWORD_HASH_FILE (no compose `$` escaping needed).
+ADMIN_PASSWORD_HASH = secret_env("ADMIN_PASSWORD_HASH")
 if ADMIN_PASSWORD_HASH and not ADMIN_PASSWORD_HASH.startswith("$argon2"):
-    raise SystemExit("ADMIN_PASSWORD_HASH does not look like an argon2 hash "
+    stop("ADMIN_PASSWORD_HASH does not look like an argon2 hash "
                      "(did compose mangle the '$' signs? use ADMIN_PASSWORD_HASH_FILE).")
 
 # Authelia's documented argon2id defaults.
 ph = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=4, hash_len=32, salt_len=16)
 
 if not (ADMIN_PASSWORD or ADMIN_PASSWORD_HASH):
-    raise SystemExit("Set ADMIN_PASSWORD or ADMIN_PASSWORD_HASH (argon2id) to protect this UI.")
+    stop("Set ADMIN_PASSWORD, ADMIN_PASSWORD_HASH or ADMIN_PASSWORD_HASH_FILE (argon2id) to protect this UI.")
 
 import mimetypes
 mimetypes.add_type("application/manifest+json", ".webmanifest")   # served from /static for app installs
@@ -181,8 +177,9 @@ try:
 except ValueError:
     IDLE_TIMEOUT = 30 * 60
 
+FIXED_SECRET_KEY = secret_env("SECRET_KEY")   # SECRET_KEY or SECRET_KEY_FILE; empty = random per start
 app.config.update(
-    SECRET_KEY=os.environ.get("SECRET_KEY") or secrets.token_hex(32),
+    SECRET_KEY=FIXED_SECRET_KEY or secrets.token_hex(32),
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Strict",
     SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "false").lower() == "true",
@@ -497,7 +494,7 @@ def save_passkeys(items):
 # in the Authelia folder. Someone who can only write to that folder can't add or alter a passkey: entries
 # without a valid signature are ignored for sign-in and shown as "not trusted" on the Security page, where
 # a signed-in admin can trust them. Needs a fixed SECRET_KEY; without one (random per start) signing is off.
-PASSKEY_SIGNING = bool(os.environ.get("SECRET_KEY"))
+PASSKEY_SIGNING = bool(FIXED_SECRET_KEY)
 _PK_KEY = hmac.new(app.config["SECRET_KEY"].encode(), b"authelia-admin passkey signing v1",
                    hashlib.sha256).digest()
 _PK_SIGNED_FIELDS = ("id", "public_key", "name", "created")

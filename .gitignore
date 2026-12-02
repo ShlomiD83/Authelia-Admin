@@ -10,3 +10,4 @@ editor/node_modules/
 editor/dist/
 app/static/editor.js
 app/static/config-schema.json
+secrets/

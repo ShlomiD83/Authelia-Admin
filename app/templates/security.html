@@ -14,7 +14,7 @@ ADMIN_ORIGIN: https://admin.example.com</pre>
   {% else %}
   <p style="color:var(--mut);margin:0 0 .75rem">Sign in with Face ID, a fingerprint, a PIN, or a security key instead of a password. Domain: <code>{{ rp_id }}</code></p>
   {% if not signing %}
-  <div class="flash error">Passkeys aren't protected against changes made outside this app, because <code>SECRET_KEY</code> isn't set. Set a fixed <code>SECRET_KEY</code> in the compose file: then each passkey is signed, and one added directly to <code>admin_passkeys.json</code> can't be used to sign in.</div>
+  <div class="flash error">Passkeys aren't protected against changes made outside this app, because <code>SECRET_KEY</code> isn't set. Set a fixed <code>SECRET_KEY</code> (or <code>SECRET_KEY_FILE</code>): then each passkey is signed, and one added directly to <code>admin_passkeys.json</code> can't be used to sign in.</div>
   {% endif %}
   {% set untrusted = passkeys|rejectattr('trusted')|list %}
   {% if untrusted %}
@@ -58,7 +58,7 @@ ADMIN_ORIGIN: https://admin.example.com</pre>
   <h2>Authenticator app (TOTP)</h2>
   {% if totp_enabled %}
   <p style="margin:0 0 .5rem"><span class="tag">enabled</span> Password sign-in also asks for a 6-digit code. Passkey sign-in doesn't, because a passkey already counts as two factors.</p>
-  <p style="color:var(--mut);margin:0 0 .75rem">To change or turn it off, edit or remove <code>ADMIN_TOTP_SECRET</code> in your compose file and recreate the container.</p>
+  <p style="color:var(--mut);margin:0 0 .75rem">To change or turn it off, edit or remove <code>ADMIN_TOTP_SECRET</code> (or the file <code>ADMIN_TOTP_SECRET_FILE</code> points to) and recreate the container.</p>
   {% else %}
   <p style="margin:0 0 .75rem">Add a second step to password sign-in with an authenticator app (Google Authenticator, Authy, Microsoft Authenticator, 1Password and similar).</p>
   {% endif %}
@@ -81,7 +81,8 @@ ADMIN_ORIGIN: https://admin.example.com</pre>
     {% if verified %}
     <p style="margin:1rem 0 .25rem">It works. Add this to your compose environment, then recreate the container to switch it on:</p>
     <pre>ADMIN_TOTP_SECRET: "{{ new_secret }}"</pre>
-    <p style="color:var(--mut);margin:0">Keep this secret private. Keep a way back in: removing that line turns TOTP off again.</p>
+    <p style="color:var(--mut);margin:0 0 .5rem">Or, to keep it out of the compose file, save the key alone in a file, mount it read-only and set <code>ADMIN_TOTP_SECRET_FILE</code> to its path (see the README).</p>
+    <p style="color:var(--mut);margin:0">Keep this secret private. Keep a way back in: removing the variable turns TOTP off again.</p>
     {% endif %}
   </div>
   {% endif %}

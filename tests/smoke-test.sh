@@ -23,13 +23,16 @@ cp "$HERE"/fixtures/* "$DATA"/
 chmod -R a+rwX "$DATA"
 ADMIN_PW="smoke-$(openssl rand -hex 8)"
 
+NAME2="$NAME-files"          # second container: secrets from *_FILE variables
+SECRETS="$(mktemp -d)"       # mounted as /run/secrets in it
+
 cleanup() {
   if [ "$FAILED" -gt 0 ]; then
     echo "---- container log (last 40 lines) ----"
     docker logs "$NAME" 2>&1 | tail -40
   fi
-  docker rm -f "$NAME" >/dev/null 2>&1
-  rm -rf "$DATA" "$WORK"
+  docker rm -f "$NAME" "$NAME2" >/dev/null 2>&1
+  rm -rf "$DATA" "$WORK" "$SECRETS"
 }
 trap cleanup EXIT
 
@@ -134,6 +137,47 @@ T="$(csrf)"
 post /backups/import -F "csrf=$T" -F "parts=users" -F "archive=@$BIG;type=application/zip"
 check "an import that unpacks too large is refused" bash -c "grep -q 'larger than 5 MB' '$WORK/body' && \
   [ \"\$(md5sum < '$DATA/users_database.yml')\" = '$BEFORE' ]"
+
+echo "Secrets from files"
+# password hash, session key and TOTP secret as files, the way the README recommends
+FILE_PW="files-$(openssl rand -hex 8)"
+MSYS_NO_PATHCONV=1 docker exec "$NAME" /usr/local/bin/authelia crypto hash generate argon2 --password "$FILE_PW" \
+  | sed 's/^Digest: //' > "$SECRETS/admin_password_hash"
+openssl rand -hex 32 > "$SECRETS/secret_key"
+printf 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP' > "$SECRETS/admin_totp_secret"
+chmod -R a+rX "$SECRETS"
+SMOUNT="$SECRETS"
+if command -v cygpath >/dev/null 2>&1; then SMOUNT="$(cygpath -w "$SECRETS")"; fi
+P2=$((PORT + 1))
+B2="http://127.0.0.1:${P2}"
+MSYS_NO_PATHCONV=1 docker run -d --name "$NAME2" -p "127.0.0.1:${P2}:8080" -e ADMIN_USER=admin \
+  -e ADMIN_PASSWORD_HASH_FILE=/run/secrets/admin_password_hash -e SECRET_KEY_FILE=/run/secrets/secret_key \
+  -e ADMIN_TOTP_SECRET_FILE=/run/secrets/admin_totp_secret \
+  -v "$MOUNT:/config" -v "$SMOUNT:/run/secrets:ro" "$IMAGE" >/dev/null
+up2=0
+for _ in $(seq 1 40); do
+  if curl -fs "$B2/healthz" >/dev/null 2>&1; then up2=1; break; fi
+  sleep 0.5
+done
+check "starts with ADMIN_PASSWORD_HASH_FILE, SECRET_KEY_FILE and ADMIN_TOTP_SECRET_FILE" [ "$up2" = 1 ]
+J2="$WORK/cookies2"
+curl -s -c "$J2" -b "$J2" -o "$WORK/body2" "$B2/login"
+T2="$(grep -o 'name="csrf" value="[^"]*"' "$WORK/body2" | head -1 | sed 's/.*value="//; s/"$//')"
+curl -s -c "$J2" -b "$J2" -o /dev/null -w '%{redirect_url}' --data-urlencode "csrf=$T2" \
+  --data-urlencode "username=admin" --data-urlencode "password=$FILE_PW" "$B2/login" > "$WORK/url2"
+check "the password from the hash file works and the TOTP step follows" grep -q '/login/totp$' "$WORK/url2"
+docker rm -f "$NAME2" >/dev/null 2>&1
+# a *_FILE that points nowhere must stop the container (not run without the secret, nor restart workers forever)
+MSYS_NO_PATHCONV=1 docker run -d --name "$NAME2" -e ADMIN_USER=admin -e ADMIN_PASSWORD=x \
+  -e SECRET_KEY_FILE=/run/secrets/missing "$IMAGE" >/dev/null
+stopped=0
+for _ in $(seq 1 30); do
+  if [ "$(docker inspect -f '{{.State.Running}}' "$NAME2")" = false ]; then stopped=1; break; fi
+  sleep 1
+done
+docker logs "$NAME2" > "$WORK/missing.log" 2>&1
+check "a missing secret file stops the container" bash -c \
+  "[ '$stopped' = 1 ] && grep -q 'Cannot read SECRET_KEY_FILE' '$WORK/missing.log'"
 
 echo "Container"
 check "no errors in the container log" bash -c "! docker logs '$NAME' 2>&1 | grep -qE 'Traceback|ERROR in app'"

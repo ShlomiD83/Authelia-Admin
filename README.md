@@ -80,7 +80,7 @@ Runs as a single container with a distroless runtime image and no pinned Autheli
    openssl rand -hex 32
    ```
 
-2. Edit `docker-compose.yml`: set the config folder, `user:`, `ADMIN_USER`, `SECRET_KEY` and the password.
+2. Edit `docker-compose.yml`: set the config folder, `user:`, `ADMIN_USER`, `SECRET_KEY` and the password. Better: keep the secrets in files instead, see [Secrets in files](#secrets-in-files).
 3. Build and start:
 
    ```bash
@@ -103,15 +103,21 @@ services:
     environment:
       ADMIN_USER: admin
       ADMIN_PASSWORD_HASH: '$$argon2id$$v=19$$m=65536,t=3,p=4$$...'   # every $ doubled; see How-to
-      SECRET_KEY: "output-of-openssl-rand-hex-32"
+      SECRET_KEY: "output-of-openssl-rand-hex-32"   # or both as files, see Secrets in files
       COOKIE_SECURE: "true"          # "false" only for plain-HTTP testing
       TZ: UTC                        # e.g. Europe/London, used for backup file names
     volumes:
       - /path/to/authelia:/config    # the folder Authelia itself uses
     user: "1001:100"                 # a UID:GID that can write that folder
+    read_only: true                  # hardening: the app only writes to /config and /tmp
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp]
 ```
 
 The container user must be able to **write** the config folder. Check the owner with `ls -ln /path/to/authelia` and set `user:` to match.
+
+The four hardening lines are optional but recommended: the root filesystem is read-only, the container gets no Linux capabilities and can't gain privileges. The app works fully with them (the smoke test passes this way).
 
 ## Environment variables
 
@@ -122,13 +128,15 @@ The container user must be able to **write** the config folder. Check the owner 
 | `ADMIN_USER` | `admin` | Admin username. |
 | `ADMIN_PASSWORD` | – | Admin password in plain text. Simple, but the password sits in your compose file. |
 | `ADMIN_PASSWORD_HASH` | – | Admin password as an argon2id hash. Takes precedence over `ADMIN_PASSWORD`. In compose YAML every `$` must be written as `$$`. |
-| `ADMIN_PASSWORD_HASH_FILE` | – | Path to a file containing the hash (no `$` escaping needed). Overrides `ADMIN_PASSWORD_HASH`. |
+| `ADMIN_PASSWORD_HASH_FILE` | – | File containing the hash (no `$` escaping needed). The same `_FILE` form works for the other secrets, see below. |
 | `ADMIN_IDLE_TIMEOUT` | `30` | Minutes without activity (page loads, actions, typing or clicking) before the admin is signed out; a warning appears a minute before. `0` turns it off. |
 | `SECRET_KEY` | random per start | Signs the session cookie and each stored passkey. **Set it**, otherwise every restart logs you out and passkeys aren't protected against changes made outside the app. Use a long random value. Changing it later makes existing passkeys "not trusted" until you trust them again on the Security page. |
 | `COOKIE_SECURE` | `false` | Set to `true` when served over HTTPS. With `true` over plain HTTP, login fails with "Bad CSRF token". |
 | `TZ` | `UTC` | Time zone (IANA name) for backup file names and timestamps. |
 
 One of `ADMIN_PASSWORD`, `ADMIN_PASSWORD_HASH` or `ADMIN_PASSWORD_HASH_FILE` is required; the container refuses to start without one. A hash that does not start with `$argon2` also stops the start (usually a sign of missing `$$` escaping).
+
+Secrets can come from a file instead (Docker or Compose secrets, for example `/run/secrets/…`): add `_FILE` to the name and give the file's path, for `ADMIN_PASSWORD`, `ADMIN_PASSWORD_HASH`, `ADMIN_TOTP_SECRET` and `SECRET_KEY`. `AUTHELIA_STORAGE_ENCRYPTION_KEY_FILE` works too (Authelia's CLI reads it itself). The value then stays out of `docker inspect` and Portainer. The app must be able to read the file, and an unreadable or empty file stops it with an error. Step by step: [Secrets in files](#secrets-in-files).
 
 ### Paths
 
@@ -190,12 +198,79 @@ Passkeys are enabled when both `ADMIN_RP_ID` and `ADMIN_ORIGIN` are set.
 
 ```bash
 read -rs -p "Admin password: " PW; echo
-docker run --rm --entrypoint /usr/local/bin/authelia authelia-admin:latest crypto hash generate argon2 --password "$PW" | sed 's/^Digest: //; s/\$/$$/g'; unset PW
+docker run --rm --entrypoint /usr/local/bin/authelia authelia-admin:latest crypto hash generate argon2 --password "$PW" | sed 's/^Digest: //; s/$/$$/g'; unset PW
 ```
 
-Run it after `docker compose build` (the image is named `authelia-admin:latest` in the example compose file; adjust if you renamed it). The output already has every `$` doubled; paste it in single quotes as `ADMIN_PASSWORD_HASH`.
+Run it after `docker compose build` (the image is named `authelia-admin:latest` in the example compose file; with the prebuilt image use `romekd/authelia-admin:latest`). The output already has every `$` doubled; paste it in single quotes as `ADMIN_PASSWORD_HASH`.
 
-To avoid escaping altogether, write the hash (without the `Digest: ` prefix) into a file, mount it, and set `ADMIN_PASSWORD_HASH_FILE`.
+To avoid escaping altogether, keep the hash in a file: see [Secrets in files](#secrets-in-files).
+
+### Secrets in files
+
+By default the password, `SECRET_KEY` and TOTP secret sit in the compose file, where anyone who can read the
+stack (or run `docker inspect`) sees them. Each secret can instead live in its own file that only the app's
+user can read. Docker mounts the files at `/run/secrets/<name>`, and the app reads them through the `_FILE`
+form of each setting (`ADMIN_PASSWORD_HASH_FILE`, `SECRET_KEY_FILE`, `ADMIN_TOTP_SECRET_FILE`,
+`ADMIN_PASSWORD_FILE`). `AUTHELIA_STORAGE_ENCRYPTION_KEY_FILE` works the same way; Authelia's CLI reads it
+itself. This works with plain Docker Compose and Portainer; no Swarm is needed.
+
+1. **Create the files**, one value per file, next to the compose file (`<UID>`/`<GID>` as in `user:`). `read -rs`
+   keeps the value off the screen and out of the shell history:
+
+   ```sh
+   mkdir -p secrets
+   read -rs v && printf '%s
+' "$v" > secrets/admin_password_hash; unset v      # the argon2 hash, single $ signs
+   openssl rand -hex 32 > secrets/secret_key                                      # or your current SECRET_KEY
+   read -rs v && printf '%s
+' "$v" > secrets/admin_totp_secret; unset v        # only if you use TOTP
+   read -rs v && printf '%s
+' "$v" > secrets/storage_encryption_key; unset v   # only for Reset 2FA, see below
+   sudo chown -R <UID>:<GID> secrets && chmod 700 secrets && chmod 600 secrets/*
+   ```
+
+   In a file the hash keeps its **single** `$` signs (`$argon2id$v=19$...`), unlike in the compose file. To
+   create it straight into the file instead of pasting it:
+   `docker run --rm --entrypoint /usr/local/bin/authelia authelia-admin:latest crypto hash generate argon2 --password "$PW" | sed 's/^Digest: //' > secrets/admin_password_hash`.
+   If you already use passkeys, put your **current** `SECRET_KEY` in the file rather than a new one: it signs
+   the stored passkeys, and a different key makes them untrusted.
+   The storage encryption key is only needed if it isn't written in `configuration.yml`; use the same value
+   Authelia uses.
+
+2. **Edit the compose file** (the example `docker-compose.yml` has all three parts, commented out):
+
+   ```yaml
+   services:
+     authelia-admin:
+       environment:
+         # instead of ADMIN_PASSWORD / ADMIN_PASSWORD_HASH, SECRET_KEY, ADMIN_TOTP_SECRET
+         # and AUTHELIA_STORAGE_ENCRYPTION_KEY:
+         ADMIN_PASSWORD_HASH_FILE: /run/secrets/admin_password_hash
+         SECRET_KEY_FILE: /run/secrets/secret_key
+         ADMIN_TOTP_SECRET_FILE: /run/secrets/admin_totp_secret
+         AUTHELIA_STORAGE_ENCRYPTION_KEY_FILE: /run/secrets/storage_encryption_key
+       secrets: [admin_password_hash, secret_key, admin_totp_secret, storage_encryption_key]   # beside environment:
+
+   secrets:                                                            # top level, beside services:
+     admin_password_hash:
+       file: ./secrets/admin_password_hash
+     secret_key:
+       file: ./secrets/secret_key
+     admin_totp_secret:
+       file: ./secrets/admin_totp_secret
+     storage_encryption_key:
+       file: ./secrets/storage_encryption_key
+   ```
+
+   Leave out the ones you don't use, in all three places.
+
+3. **Recreate the container** (`docker compose up -d`, or Update the stack in Portainer) and check that no value
+   is left in its settings: `docker inspect authelia-admin --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -iE 'secret|password|key'`
+   should list only the `..._FILE=/run/secrets/...` lines.
+
+If a file can't be read (wrong owner or mode) or is empty, the app stops at start-up and says which file, for
+example `Cannot read SECRET_KEY_FILE '/run/secrets/secret_key': Permission denied`: see `docker logs authelia-admin`.
+If both a setting and its `_FILE` are set, the file wins and a warning is logged.
 
 ### Enable TOTP
 
@@ -206,6 +281,8 @@ To avoid escaping altogether, write the hash (without the `Digest: ` prefix) int
    ```yaml
    ADMIN_TOTP_SECRET: "THE-SECRET-SHOWN"
    ```
+
+   Or keep it in a file with `ADMIN_TOTP_SECRET_FILE`, see [Secrets in files](#secrets-in-files).
 
 To turn it off, remove the variable and recreate the container.
 
@@ -302,7 +379,26 @@ In Chrome or Edge, click the install icon at the right end of the address bar (o
 
 ### Put it behind a reverse proxy
 
-Terminate TLS at your proxy and forward to the container (`http://authelia-admin:8080` on a shared Docker network, or `127.0.0.1:8080`). Set `COOKIE_SECURE: "true"`. If the proxy is the only path to the container, you can set `TRUST_PROXY: "1"` for a per-client login lockout.
+Terminate TLS at your proxy and forward to the container. Set `COOKIE_SECURE: "true"`. The app's redirects use paths only (`Location: /login`), so its `form-action 'self'` policy works behind a TLS proxy without extra settings.
+
+Make the proxy the **only** way to reach the app. The best way, when the proxy runs in Docker on the same host (Nginx Proxy Manager, Traefik, Caddy), is a shared network with no published port. Find the proxy's network with `docker inspect <proxy-container> --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}'`, then:
+
+```yaml
+services:
+  authelia-admin:
+    # no ports: section
+    networks:
+      - default          # keeps internet access for the Authelia update check
+      - npm_default      # the proxy's network
+
+networks:
+  npm_default:
+    external: true       # created by the proxy's own compose file
+```
+
+In the proxy, forward to `http://authelia-admin:8080` (the container name). If the proxy runs on the host itself, publish on loopback only: `"127.0.0.1:8080:8080"`.
+
+Then set `TRUST_PROXY: "1"` so the login lockout and the admin log see each client's real address from `X-Forwarded-For`. Without it, everything seems to come from the proxy: the admin log shows the proxy's address and all clients share one lockout counter. Don't set it while the port is still reachable directly (for example published on a LAN address): anyone who can connect directly can send a fake `X-Forwarded-For` on every attempt and is never locked out. In that case leave `TRUST_PROXY` unset.
 
 ## Updating
 
@@ -369,7 +465,9 @@ GitHub pauses scheduled workflows in repositories with no activity for 60 days (
 ## Security notes
 
 - This UI can reset any user's password and edit your Authelia configuration. Keep it on a trusted network (LAN or VPN) behind HTTPS; do not expose it directly to the internet.
-- Prefer passkeys and/or TOTP, and a strong `SECRET_KEY`.
+- Prefer passkeys and/or TOTP, a strong `SECRET_KEY`, and secrets in files (see [Secrets in files](#secrets-in-files)) rather than values in the compose file.
+- Run the container with the hardening options from the example compose file (`read_only`, `cap_drop: [ALL]`, `no-new-privileges`, a `/tmp` tmpfs), and make the reverse proxy the only way in (see [Put it behind a reverse proxy](#put-it-behind-a-reverse-proxy)).
+- Keep a copy of the folder off the host: **Backups → Download export** now and then. The zip holds password hashes, 2FA secrets and the database, so store it privately.
 - The runtime image is Chainguard's distroless Python (no shell, no package manager). The app runs as the non-root user you set with `user:`.
 - Authelia's file backend watches `users_database.yml` (`authentication_backend.file.watch: true`), so user changes apply immediately. Configuration changes need an Authelia restart.
 - `authelia validate-config` may report secrets that Authelia receives through environment variables or files as missing, because this container does not have them. Use "Save anyway" if that is the only complaint.
@@ -380,7 +478,8 @@ GitHub pauses scheduled workflows in repositories with no activity for 60 days (
 |---|---|
 | "Bad request: Bad CSRF token" | `COOKIE_SECURE: "true"` while using plain HTTP. Use HTTPS or set it to `false`. |
 | "Invalid credentials" with a hash | The `$` signs were not doubled (`$$`) in compose. Use the command above or `ADMIN_PASSWORD_HASH_FILE`. |
-| Everyone is logged out after a restart | `SECRET_KEY` is not set. |
+| Container exits with "Cannot read …_FILE" | The file is missing, or the `user:` UID can't read it (`sudo chown` it to that UID, mode 600). The message names the variable and path. |
+| Everyone is logged out after a restart | Neither `SECRET_KEY` nor `SECRET_KEY_FILE` is set. |
 | `TemplateNotFound` / Internal Server Error | Source folders are not readable by the container user (for example mode `0500`). Run `chmod -R u+rwX,go+rX app` and rebuild. |
 | Passkey button missing or fails | Needs `ADMIN_RP_ID` and `ADMIN_ORIGIN`, HTTPS, and the exact domain in the address bar. |
 | "Restart failed" | The Docker API restart didn't work; the message says why (proxy unreachable, request refused, wrong container name, or no socket). Add `RESTART_FLAG_FILE` as a fallback, or use the flag-file mode. |

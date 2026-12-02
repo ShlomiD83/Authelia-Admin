@@ -6,7 +6,25 @@ entries are headed by date. Changes not yet in a published image are listed unde
 
 ## Unreleased
 
-Nothing yet.
+### Added
+- Secrets from files (Docker or Compose secrets): `SECRET_KEY_FILE`, `ADMIN_TOTP_SECRET_FILE` and
+  `ADMIN_PASSWORD_FILE`, like the existing `ADMIN_PASSWORD_HASH_FILE`, so the values stay out of the compose file
+  and `docker inspect`. The file wins when both are set (with a warning); an unreadable or empty file stops the
+  start with a message naming it. `AUTHELIA_STORAGE_ENCRYPTION_KEY_FILE` already worked (Authelia's CLI reads
+  it) and is now documented.
+
+### Fixed
+- A setup error at start (an invalid password hash or TOTP secret, an unreadable secret file) now stops the
+  container with the reason in its log. Before, the web server kept restarting its worker, so the container
+  stayed up as "unhealthy" and the reason was buried in a fast-repeating log.
+
+### Documentation
+- New "Secrets in files" how-to, and the example compose file has the Compose `secrets:` setup ready to
+  uncomment.
+- The examples add container hardening: `read_only`, `cap_drop: [ALL]`, `no-new-privileges` and a `/tmp` tmpfs.
+- New reverse proxy guidance: a shared Docker network with no published port, and when `TRUST_PROXY` is safe
+  to set (only when the proxy is the only way in).
+- A `secrets` folder is ignored by git and left out of the image build.
 
 ## 2026-12-02 (image `2026.12.02-1958`)
 

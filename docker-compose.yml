@@ -11,6 +11,13 @@ services:
       ADMIN_USER: admin
       ADMIN_PASSWORD: "change-me-now"   # better: ADMIN_PASSWORD_HASH with every $ doubled ($$), see README
       SECRET_KEY: "generate-with-openssl-rand-hex-32"
+      # Or keep the secrets out of this file (recommended, see "Secrets in files" in the README): delete the
+      # ADMIN_PASSWORD and SECRET_KEY lines above, then uncomment these, the secrets: line under environment,
+      # and the secrets: block at the end of this file.
+      # ADMIN_PASSWORD_HASH_FILE: /run/secrets/admin_password_hash
+      # SECRET_KEY_FILE: /run/secrets/secret_key
+      # ADMIN_TOTP_SECRET_FILE: /run/secrets/admin_totp_secret   # only with TOTP
+      # AUTHELIA_STORAGE_ENCRYPTION_KEY_FILE: /run/secrets/storage_encryption_key   # only for Reset 2FA, see below
       COOKIE_SECURE: "true"             # "false" only for plain-HTTP testing
       TZ: UTC                           # e.g. Europe/London; used for backup file names
 
@@ -25,12 +32,33 @@ services:
       # AUTHELIA_URL: http://authelia:9091         # lets the page confirm Authelia is back up after a restart
 
       # --- optional: Reset 2FA, if the storage key is not written in configuration.yml ---
-      # AUTHELIA_STORAGE_ENCRYPTION_KEY: "..."
+      # AUTHELIA_STORAGE_ENCRYPTION_KEY: "..."     # or the _FILE line above
 
       # --- optional: per-client login lockout behind a reverse proxy ---
-      # Only if the proxy is the only way to reach this container (bind to 127.0.0.1 or a private network).
+      # Only if the proxy is the only way to reach this container (bind to 127.0.0.1 or a shared Docker
+      # network with no published port, see README); otherwise clients can fake their address.
       # TRUST_PROXY: "1"
+    # With the _FILE lines above. Indented like environment: and volumes:, NOT inside environment:
+    # secrets: [admin_password_hash, secret_key, admin_totp_secret, storage_encryption_key]
     volumes:
       # The folder Authelia itself uses (configuration.yml, users_database.yml, db.sqlite3).
       - ./authelia-config:/config
     user: "1001:100"                    # UID:GID that can write the Authelia folder
+    # hardening: the app only writes to /config (and /tmp)
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: [/tmp]
+
+# Secrets in files (see the README): each file holds one value, is owned by the container's user (user: above)
+# and has mode 600. Docker mounts them at /run/secrets/<name>. Uncomment together with the lines in the service
+# above; leave out the ones you don't use.
+# secrets:
+#   admin_password_hash:
+#     file: ./secrets/admin_password_hash
+#   secret_key:
+#     file: ./secrets/secret_key
+#   admin_totp_secret:
+#     file: ./secrets/admin_totp_secret
+#   storage_encryption_key:
+#     file: ./secrets/storage_encryption_key
