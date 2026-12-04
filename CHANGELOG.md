@@ -6,6 +6,10 @@ entries are headed by date. Changes not yet in a published image are listed unde
 
 ## Unreleased
 
+Nothing yet.
+
+## 2026-12-04 (image `2026.12.04-1500`)
+
 ### Security
 - Passwords set or created here follow Authelia's `password_policy` from `configuration.yml`: the standard
   rules (length, uppercase, lowercase, number, special character) or the zxcvbn strength score. Authelia only
