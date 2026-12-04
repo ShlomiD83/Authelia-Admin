@@ -166,6 +166,27 @@ set_bob_pw "vX7#qL2m!Rt9@wZp4Kd"
 check "an unreadable configuration.yml refuses the password instead of skipping the policy" \
   bash -c "grep -q 't be read, so Authelia' '$WORK/body'"
 cat "$WORK/cfg-before-policy" > "$DATA/configuration.yml"
+
+echo "Reset 2FA"
+CFG="--config=/config/configuration.yml"   # before any "--", after which everything is a name
+cli() { MSYS_NO_PATHCONV=1 docker exec "$NAME" /usr/local/bin/authelia "$@"; }
+cli storage migrate up "$CFG" >/dev/null 2>&1
+# a hand-edited user whose name starts with "-": the CLI must get it as a name, not an option
+cp "$DATA/users_database.yml" "$WORK/users-before-dash"
+printf '  -dash:\n    disabled: false\n    displayname: Dash\n    email: dash@example.com\n    groups: []\n    password: x\n' \
+  >> "$DATA/users_database.yml"
+reset_2fa() {
+  cli storage user totp generate "$CFG" -- "$1" >/dev/null 2>&1
+  get "/users/$1"; T="$(csrf)"
+  post "/users/$1/reset2fa" --data-urlencode "csrf=$T"
+}
+reset_2fa bob
+check "Reset 2FA removes a registered TOTP" body_has "TOTP: removed"
+check "Reset 2FA then finds nothing left" bash -c "! MSYS_NO_PATHCONV=1 docker exec '$NAME' /usr/local/bin/authelia \
+  storage user totp delete '$CFG' bob >/dev/null 2>&1"
+reset_2fa -dash
+check "Reset 2FA works for a name starting with -" body_has "TOTP: removed"
+cat "$WORK/users-before-dash" > "$DATA/users_database.yml"
 check "actions are recorded in the admin log" bash -c "grep -q 'Configuration saved' '$DATA/admin_audit.log' && grep -q 'Password set' '$DATA/admin_audit.log'"
 
 echo "Security"
