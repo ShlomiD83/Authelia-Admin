@@ -6,6 +6,10 @@ entries are headed by date. Changes not yet in a published image are listed unde
 
 ## Unreleased
 
+Nothing yet.
+
+## 2026-12-04 (image `2026.12.04-2027`)
+
 ### Fixed
 - Password policy check, closer to Authelia's own:
   - a space no longer counts as a special character (only punctuation and symbols do);
