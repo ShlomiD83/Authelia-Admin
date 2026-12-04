@@ -106,7 +106,7 @@ services:
       ADMIN_USER: admin
       ADMIN_PASSWORD_HASH: '$$argon2id$$v=19$$m=65536,t=3,p=4$$...'   # every $ doubled; see How-to
       SECRET_KEY: "output-of-openssl-rand-hex-32"   # or both as files, see Secrets in files
-      COOKIE_SECURE: "true"          # "false" only for plain-HTTP testing
+      # COOKIE_SECURE: "false"       # only for plain http on a trusted network (on by default)
       TZ: UTC                        # e.g. Europe/London, used for backup file names
     volumes:
       - /path/to/authelia:/config    # the folder Authelia itself uses
@@ -132,11 +132,11 @@ The four hardening lines are optional but recommended: the root filesystem is re
 | `ADMIN_PASSWORD_HASH` | – | Admin password as an argon2id hash. Takes precedence over `ADMIN_PASSWORD`. In compose YAML every `$` must be written as `$$`. |
 | `ADMIN_PASSWORD_HASH_FILE` | – | File containing the hash (no `$` escaping needed). The same `_FILE` form works for the other secrets, see below. |
 | `ADMIN_IDLE_TIMEOUT` | `30` | Minutes without activity (page loads, actions, typing or clicking) before the admin is signed out; a warning appears a minute before. `0` turns it off. |
-| `SECRET_KEY` | random per start | Signs the session cookie and each stored passkey. **Set it**, otherwise every restart logs you out and passkeys aren't protected against changes made outside the app. Use a long random value. Changing it later makes existing passkeys "not trusted" until you trust them again on the Security page. |
-| `COOKIE_SECURE` | `false` | Set to `true` when served over HTTPS. With `true` over plain HTTP, login fails with "Bad CSRF token". |
+| `SECRET_KEY` | random per start | Signs the session cookie and each stored passkey. **Set it**, otherwise every restart logs you out; with passkeys on the app refuses to start without it. Use a long random value. Changing it later makes existing passkeys "not trusted" until you trust them again on the Security page. |
+| `COOKIE_SECURE` | `true` | The session cookie is sent over HTTPS only. Set `false` only to use plain `http://` on a trusted network; otherwise sign-in fails over plain HTTP (the sign-in page says so). `localhost` counts as secure. |
 | `TZ` | `UTC` | Time zone (IANA name) for backup file names and timestamps. |
 
-One of `ADMIN_PASSWORD`, `ADMIN_PASSWORD_HASH` or `ADMIN_PASSWORD_HASH_FILE` is required; the container refuses to start without one. A hash that does not start with `$argon2` also stops the start (usually a sign of missing `$$` escaping).
+One of `ADMIN_PASSWORD`, `ADMIN_PASSWORD_HASH` or `ADMIN_PASSWORD_HASH_FILE` is required; the container refuses to start without one, and also with the example compose file's placeholders (`change-me-now`, `generate-with-openssl-rand-hex-32`). A hash that does not start with `$argon2` also stops the start (usually a sign of missing `$$` escaping).
 
 Secrets can come from a file instead (Docker or Compose secrets, for example `/run/secrets/…`): add `_FILE` to the name and give the file's path, for `ADMIN_PASSWORD`, `ADMIN_PASSWORD_HASH`, `ADMIN_TOTP_SECRET` and `SECRET_KEY`. `AUTHELIA_STORAGE_ENCRYPTION_KEY_FILE` works too (Authelia's CLI reads it itself). The value then stays out of `docker inspect` and Portainer. The app must be able to read the file, and an unreadable or empty file stops it with an error. Step by step: [Secrets in files](#secrets-in-files).
 
@@ -382,7 +382,7 @@ In Chrome or Edge, click the install icon at the right end of the address bar (o
 
 ### Put it behind a reverse proxy
 
-Terminate TLS at your proxy and forward to the container. Set `COOKIE_SECURE: "true"`. The app's redirects use paths only (`Location: /login`), so its `form-action 'self'` policy works behind a TLS proxy without extra settings.
+Terminate TLS at your proxy and forward to the container. The app's redirects use paths only (`Location: /login`), so its `form-action 'self'` policy works behind a TLS proxy without extra settings.
 
 Make the proxy the **only** way to reach the app. The best way, when the proxy runs in Docker on the same host (Nginx Proxy Manager, Traefik, Caddy), is a shared network with no published port. Find the proxy's network with `docker inspect <proxy-container> --format '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}'`, then:
 
@@ -479,7 +479,9 @@ GitHub pauses scheduled workflows in repositories with no activity for 60 days (
 
 | Symptom | Cause and fix |
 |---|---|
-| "Bad request: Bad CSRF token" | `COOKIE_SECURE: "true"` while using plain HTTP. Use HTTPS or set it to `false`. |
+| "Bad request: Bad CSRF token" | Opened over plain HTTP while `COOKIE_SECURE` is on (the default). Use HTTPS, or on a trusted network set `COOKIE_SECURE: "false"`. |
+| Container exits with "still the example value" | `ADMIN_PASSWORD` or `SECRET_KEY` is the example compose file's placeholder. Set your own (`openssl rand -hex 32` for the key). |
+| Container exits with "Passkeys are on … SECRET_KEY is not" | Passkeys need a fixed `SECRET_KEY`. Set one. |
 | "Invalid credentials" with a hash | The `$` signs were not doubled (`$$`) in compose. Use the command above or `ADMIN_PASSWORD_HASH_FILE`. |
 | Container exits with "Cannot read …_FILE" | The file is missing, or the `user:` UID can't read it (`sudo chown` it to that UID, mode 600). The message names the variable and path. |
 | Everyone is logged out after a restart | Neither `SECRET_KEY` nor `SECRET_KEY_FILE` is set. |

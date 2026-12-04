@@ -18,7 +18,7 @@ services:
       # SECRET_KEY_FILE: /run/secrets/secret_key
       # ADMIN_TOTP_SECRET_FILE: /run/secrets/admin_totp_secret   # only with TOTP
       # AUTHELIA_STORAGE_ENCRYPTION_KEY_FILE: /run/secrets/storage_encryption_key   # only for Reset 2FA, see below
-      COOKIE_SECURE: "true"             # "false" only for plain-HTTP testing
+      # COOKIE_SECURE: "false"          # only for plain http on a trusted network (on by default)
       TZ: UTC                           # e.g. Europe/London; used for backup file names
 
       # --- optional: second step and passkeys ---

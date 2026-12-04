@@ -49,7 +49,7 @@ echo "Starting $IMAGE"
 MSYS_NO_PATHCONV=1 docker run -d --name "$NAME" -p "127.0.0.1:${PORT}:8080" \
   --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
   -e ADMIN_USER=admin -e ADMIN_PASSWORD="$ADMIN_PW" -e SECRET_KEY="$(openssl rand -hex 32)" \
-  -e TZ=Asia/Jerusalem -v "$MOUNT:/config" "$IMAGE" >/dev/null || { echo "docker run failed"; exit 1; }
+  -e COOKIE_SECURE=false -e TZ=Asia/Jerusalem -v "$MOUNT:/config" "$IMAGE" >/dev/null || { echo "docker run failed"; exit 1; }
 
 up=0
 for _ in $(seq 1 40); do
@@ -131,6 +131,12 @@ post /users/alice --data-urlencode "csrf=$T" --data-urlencode "displayname=Alice
      --data-urlencode "email=alice@example.com" --data-urlencode "groups=admins"
 no_prompt() { landed_on "/users" && ! body_has "Users changed"; }
 check "no restart prompt when Authelia watches the users file" no_prompt
+get /users/new
+T="$(csrf)"
+post /users/new --data-urlencode "csrf=$T" --data-urlencode "username=-all" --data-urlencode "password=Smoke-pw-12345" \
+     --data-urlencode "displayname=Dash" --data-urlencode "email=dash@example.com"
+check "a username starting with - is refused" bash -c "body_has() { grep -q -- \"\$1\" '$WORK/body'; }; \
+  body_has 'may not start with' && ! grep -q -- '^  -all:' '$DATA/users_database.yml'"
 check "actions are recorded in the admin log" bash -c "grep -q 'Configuration saved' '$DATA/admin_audit.log' && grep -q 'Password set' '$DATA/admin_audit.log'"
 
 echo "Security"
@@ -165,7 +171,7 @@ B2="http://127.0.0.1:${P2}"
 MSYS_NO_PATHCONV=1 docker run -d --name "$NAME2" -p "127.0.0.1:${P2}:8080" -e ADMIN_USER=admin \
   --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
   -e ADMIN_PASSWORD_HASH_FILE=/run/secrets/admin_password_hash -e SECRET_KEY_FILE=/run/secrets/secret_key \
-  -e ADMIN_TOTP_SECRET_FILE=/run/secrets/admin_totp_secret \
+  -e ADMIN_TOTP_SECRET_FILE=/run/secrets/admin_totp_secret -e COOKIE_SECURE=false \
   -v "$MOUNT:/config" -v "$SMOUNT:/run/secrets:ro" "$IMAGE" >/dev/null
 up2=0
 for _ in $(seq 1 40); do
@@ -191,6 +197,26 @@ done
 docker logs "$NAME2" > "$WORK/missing.log" 2>&1
 check "a missing secret file stops the container" bash -c \
   "[ '$stopped' = 1 ] && grep -q 'Cannot read SECRET_KEY_FILE' '$WORK/missing.log'"
+# settings that must stop the container: name, expected log text, docker run arguments
+refuses() {
+  local name="$1" text="$2"; shift 2
+  docker rm -f "$NAME2" >/dev/null 2>&1
+  MSYS_NO_PATHCONV=1 docker run -d --name "$NAME2" -e ADMIN_USER=admin "$@" "$IMAGE" >/dev/null
+  local stopped=0
+  for _ in $(seq 1 30); do
+    if [ "$(docker inspect -f '{{.State.Running}}' "$NAME2")" = false ]; then stopped=1; break; fi
+    sleep 1
+  done
+  docker logs "$NAME2" > "$WORK/refuse.log" 2>&1
+  check "$name" bash -c "[ '$stopped' = 1 ] && grep -q '$text' '$WORK/refuse.log'"
+}
+refuses "the example password stops the container" "ADMIN_PASSWORD is still the example value" \
+  -e ADMIN_PASSWORD=change-me-now -e SECRET_KEY="$(openssl rand -hex 32)"
+refuses "the example SECRET_KEY stops the container" "SECRET_KEY is still the example value" \
+  -e ADMIN_PASSWORD="$ADMIN_PW" -e SECRET_KEY=generate-with-openssl-rand-hex-32
+refuses "passkeys without SECRET_KEY stop the container" "Passkeys are on" \
+  -e ADMIN_PASSWORD="$ADMIN_PW" -e ADMIN_RP_ID=admin.example.com -e ADMIN_ORIGIN=https://admin.example.com
+docker rm -f "$NAME2" >/dev/null 2>&1
 
 echo "Container"
 check "no errors in the container log" bash -c "! docker logs '$NAME' 2>&1 | grep -qE 'Traceback|ERROR in app'"

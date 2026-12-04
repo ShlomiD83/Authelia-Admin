@@ -6,7 +6,17 @@ entries are headed by date. Changes not yet in a published image are listed unde
 
 ## Unreleased
 
-Nothing yet.
+### Security
+- The app refuses to start with the example compose file's placeholders: `ADMIN_PASSWORD` "change-me-now"
+  (when no hash is set) and `SECRET_KEY` "generate-with-openssl-rand-hex-32", or any value starting with
+  "change-me". Both are public, and a known `SECRET_KEY` would let anyone forge a signed-in session.
+- **`COOKIE_SECURE` now defaults to true**: the session cookie is sent over HTTPS only. If you open the app
+  over plain `http://` from another machine, set `COOKIE_SECURE=false`; the sign-in page says so when needed.
+- With passkeys on (`ADMIN_RP_ID` set), the app refuses to start without `SECRET_KEY`, which signs the stored
+  passkeys.
+- The `authelia` CLI no longer gets the app's own secrets (`ADMIN_PASSWORD`, `ADMIN_PASSWORD_HASH`,
+  `SECRET_KEY`, `ADMIN_TOTP_SECRET`) in its environment.
+- New usernames may not start with `-`, which the CLI would read as an option in Reset 2FA.
 
 ## 2026-12-02 (image `2026.12.02-2221`)
 

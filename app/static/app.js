@@ -294,6 +294,14 @@ document.addEventListener("click", function (e) {
   });
 })();
 
+// ---- sign-in over plain http: browsers drop a Secure cookie there (except on localhost, which counts
+// as secure), so say so instead of letting the sign-in fail without a reason ----
+document.addEventListener("DOMContentLoaded", function () {
+  var note = document.querySelector("[data-http-note]");
+  var local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || /\.localhost$/.test(location.hostname);
+  if (note && location.protocol === "http:" && !local) note.hidden = false;
+});
+
 // ---- dashboard: Authelia health and configuration validation, refreshed while the page is open ----
 document.addEventListener("DOMContentLoaded", function () {
   var dash = document.getElementById("dash");

@@ -6,6 +6,9 @@
   <h1 style="margin:0">Authelia Admin</h1>
   <div style="color:var(--mut)">Sign in to manage users and configuration</div>
 </div>
+{% if cookie_secure %}
+<div class="flash warn" data-http-note role="alert" hidden>This page is open over plain <code>http</code>, so your browser won't keep the sign-in cookie and signing in will fail. Open it over <code>https</code>, or, on a trusted local network only, set <code>COOKIE_SECURE=false</code> on the container.</div>
+{% endif %}
 <div class="card" data-csrf="{{ csrf_token() }}">
   {% if password_ok %}
   <form method="post">

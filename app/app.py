@@ -155,6 +155,20 @@ ph = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=4, hash_len=32, 
 if not (ADMIN_PASSWORD or ADMIN_PASSWORD_HASH):
     stop("Set ADMIN_PASSWORD, ADMIN_PASSWORD_HASH or ADMIN_PASSWORD_HASH_FILE (argon2id) to protect this UI.")
 
+# The example compose file's placeholders are public, so starting with one would be an open door: anyone could
+# sign in with the example password, and a known SECRET_KEY lets anyone forge a signed-in session cookie.
+_PLACEHOLDERS = {"change-me-now", "generate-with-openssl-rand-hex-32"}
+
+
+def is_placeholder(value):
+    v = (value or "").strip().lower()
+    return v in _PLACEHOLDERS or v.startswith(("change-me", "change_me", "changeme"))
+
+
+if ADMIN_PASSWORD and not ADMIN_PASSWORD_HASH and is_placeholder(ADMIN_PASSWORD):   # the hash wins when both are set
+    stop("ADMIN_PASSWORD is still the example value. Choose your own password, or better set ADMIN_PASSWORD_HASH "
+         "(see the README).")
+
 import mimetypes
 mimetypes.add_type("application/manifest+json", ".webmanifest")   # served from /static for app installs
 
@@ -178,16 +192,27 @@ except ValueError:
     IDLE_TIMEOUT = 30 * 60
 
 FIXED_SECRET_KEY = secret_env("SECRET_KEY")   # SECRET_KEY or SECRET_KEY_FILE; empty = random per start
+if is_placeholder(FIXED_SECRET_KEY):
+    stop("SECRET_KEY is still the example value, which anyone can read; with it a signed-in session can be forged. "
+         "Generate your own: openssl rand -hex 32")
+if PASSKEYS_ENABLED and not FIXED_SECRET_KEY:
+    # passkey entries are signed with a key derived from SECRET_KEY; without it anyone who can write the
+    # Authelia folder could add a passkey of their own (and every restart signs everyone out)
+    stop("Passkeys are on (ADMIN_RP_ID is set) but SECRET_KEY is not. Set SECRET_KEY (or SECRET_KEY_FILE) to "
+         "your own value: openssl rand -hex 32")
+# On unless COOKIE_SECURE=false, which is only for plain http on a trusted network.
+COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "true").strip().lower() != "false"
 app.config.update(
     SECRET_KEY=FIXED_SECRET_KEY or secrets.token_hex(32),
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Strict",
-    SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "false").lower() == "true",
+    SESSION_COOKIE_SECURE=COOKIE_SECURE,
     PERMANENT_SESSION_LIFETIME=max(3600, IDLE_TIMEOUT + 300),
     MAX_CONTENT_LENGTH=2 * 1024 * 1024,
 )
 
-USERNAME_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+# No leading "-": the name is passed to the authelia CLI, which would read it as a flag.
+USERNAME_RE = re.compile(r"^[A-Za-z0-9._][A-Za-z0-9._-]{0,63}$")
 _failed = {}  # ip -> (count, first_ts)
 
 
@@ -546,7 +571,8 @@ def password_login_allowed():
 
 
 def login_ctx():
-    return dict(show_passkey=PASSKEYS_ENABLED and bool(trusted_passkeys()), password_ok=password_login_allowed())
+    return dict(show_passkey=PASSKEYS_ENABLED and bool(trusted_passkeys()), password_ok=password_login_allowed(),
+                cookie_secure=COOKIE_SECURE)
 
 
 @app.route("/login", methods=["GET", "POST"])
@@ -1162,7 +1188,7 @@ def user_new():
         all_users = load_users()
         err = None
         if not USERNAME_RE.match(name):
-            err = "Username may contain letters, digits, . _ - (max 64)."
+            err = "Username may contain letters, digits, . _ - (max 64), and may not start with -."
         elif name in all_users:
             err = "User already exists."
         else:
@@ -1274,7 +1300,9 @@ AUTHELIA_BIN = shutil.which("authelia")
 # so hide this app's own settings from the CLI (real keys like AUTHELIA_STORAGE_* pass through).
 _OWN_ENV = {"AUTHELIA_CONFIG_DIR", "AUTHELIA_CONFIG_FILE", "AUTHELIA_USERS_FILE",
             "AUTHELIA_CONTAINER", "AUTHELIA_DB_FILE", "AUTHELIA_URL"}
-CLI_ENV = {k: v for k, v in os.environ.items() if k not in _OWN_ENV}
+# The CLI doesn't need this app's own secrets.
+_OWN_SECRETS = {"ADMIN_PASSWORD", "ADMIN_PASSWORD_HASH", "SECRET_KEY", "ADMIN_TOTP_SECRET"}
+CLI_ENV = {k: v for k, v in os.environ.items() if k not in _OWN_ENV | _OWN_SECRETS}
 
 
 def authelia_validate(text):
