@@ -6,6 +6,10 @@ entries are headed by date. Changes not yet in a published image are listed unde
 
 ## Unreleased
 
+Nothing yet.
+
+## 2026-12-04 (image `2026.12.04-1449`)
+
 ### Security
 - The app refuses to start with the example compose file's placeholders: `ADMIN_PASSWORD` "change-me-now"
   (when no hash is set) and `SECRET_KEY` "generate-with-openssl-rand-hex-32", or any value starting with
