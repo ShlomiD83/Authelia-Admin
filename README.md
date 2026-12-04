@@ -30,7 +30,7 @@ Runs as a single container with a distroless runtime image and no pinned Autheli
 **Users**
 - Create, edit (display name, email, groups, disabled) and delete users in `users_database.yml`
 - Set or generate passwords, hashed with argon2id in Authelia's own format (t=3, m=64 MiB, p=4); plain passwords are never stored
-- Passwords set here follow Authelia's `password_policy` (standard rules or zxcvbn strength), which Authelia itself only applies to passwords users change themselves
+- Passwords set here follow Authelia's `password_policy` (standard rules or zxcvbn strength), which Authelia itself only applies to passwords users change themselves. The policy is read from `configuration.yml` only; if that file can't be parsed, setting passwords is refused until it's fixed
 - Per-user **Reset 2FA**: removes TOTP and WebAuthn registrations from Authelia's SQLite database through the Authelia CLI
 - Search, stats and avatars on the Users page
 - After a user change, an offer to restart Authelia, which reads `users_database.yml` only at start (skipped when Authelia watches the file)

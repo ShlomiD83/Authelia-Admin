@@ -14,7 +14,7 @@
     <label><input type="checkbox" name="disabled" {{ 'checked' if user.disabled }}> Disabled</label>
     {% else %}
     <label>Password ({{ pw_rules }})</label>
-    <div class="row" style="margin:0"><input id="pw" class="grow" type="password" name="password" required minlength="8" autocomplete="new-password">
+    <div class="row" style="margin:0"><input id="pw" class="grow" type="password" name="password" required minlength="{{ pw_min }}" autocomplete="new-password">
       <button type="button" class="btn sec" data-genpw="pw">Generate</button></div>
     {% endif %}
     <div class="row"><button class="btn">{{ 'Save' if user else 'Create' }}</button>
@@ -28,7 +28,7 @@
   <p style="color:var(--mut);margin:0 0 .5rem">Password: {{ pw_rules }}.</p>
   <form method="post">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="password">
-    <div class="row" style="margin:0"><input id="pw" class="grow" type="password" name="password" required minlength="8" autocomplete="new-password">
+    <div class="row" style="margin:0"><input id="pw" class="grow" type="password" name="password" required minlength="{{ pw_min }}" autocomplete="new-password">
       <button type="button" class="btn sec" data-genpw="pw">Generate</button>
       <button class="btn">Update</button></div>
   </form>

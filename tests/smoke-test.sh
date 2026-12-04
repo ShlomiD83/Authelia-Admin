@@ -145,9 +145,10 @@ set_bob_pw() {
 cp "$DATA/configuration.yml" "$WORK/cfg-before-policy"
 printf 'password_policy:\n  standard:\n    enabled: true\n    min_length: 10\n    require_number: true\n    require_special: true\n' \
   >> "$DATA/configuration.yml"
-set_bob_pw "Longenoughpassword"
-check "the standard password policy refuses a password without a number or special character" \
+set_bob_pw "Long enough password"
+check "the standard password policy refuses a password without a number or special character (a space isn't special)" \
   bash -c "grep -q 'needs a number, a special character' '$WORK/body'"
+check "the password field's minlength follows the policy" grep -q 'minlength="10"' "$WORK/body"
 cat "$WORK/cfg-before-policy" > "$DATA/configuration.yml"
 printf 'password_policy:\n  zxcvbn:\n    enabled: true\n    min_score: 4\n' >> "$DATA/configuration.yml"
 BEFORE_PW="$(grep -A6 '^  bob:' "$DATA/users_database.yml" | grep password)"
@@ -156,6 +157,14 @@ check "the zxcvbn policy refuses a weak password" bash -c "grep -q 'too weak' '$
   [ \"\$(grep -A6 '^  bob:' '$DATA/users_database.yml' | grep password)\" = '$BEFORE_PW' ]"
 set_bob_pw "vX7#qL2m!Rt9@wZp4Kd"
 check "the zxcvbn policy accepts a strong password" landed_on "/users"
+cat "$WORK/cfg-before-policy" > "$DATA/configuration.yml"
+printf 'password_policy:\n  zxcvbn:\n    enabled: true\n    min_score: 0\n' >> "$DATA/configuration.yml"
+set_bob_pw "password123"
+check "zxcvbn min_score 0 means Authelia's default of 3" bash -c "grep -q 'policy needs 3' '$WORK/body'"
+printf 'not: [valid yaml\n' >> "$DATA/configuration.yml"
+set_bob_pw "vX7#qL2m!Rt9@wZp4Kd"
+check "an unreadable configuration.yml refuses the password instead of skipping the policy" \
+  bash -c "grep -q 't be read, so Authelia' '$WORK/body'"
 cat "$WORK/cfg-before-policy" > "$DATA/configuration.yml"
 check "actions are recorded in the admin log" bash -c "grep -q 'Configuration saved' '$DATA/admin_audit.log' && grep -q 'Password set' '$DATA/admin_audit.log'"
 

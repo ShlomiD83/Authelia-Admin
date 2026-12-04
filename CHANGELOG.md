@@ -6,7 +6,14 @@ entries are headed by date. Changes not yet in a published image are listed unde
 
 ## Unreleased
 
-Nothing yet.
+### Fixed
+- Password policy check, closer to Authelia's own:
+  - a space no longer counts as a special character (only punctuation and symbols do);
+  - zxcvbn `min_score: 0` means Authelia's default of 3 instead of turning the check off;
+  - if `configuration.yml` can't be parsed, setting a password is refused instead of skipping the policy;
+  - the password fields' browser minimum follows the policy's `min_length`.
+- Reset 2FA passes the username after `--`, so a name starting with `-` (possible in a hand-edited users file)
+  isn't read as a CLI option.
 
 ## 2026-12-04 (image `2026.12.04-2011`)
 

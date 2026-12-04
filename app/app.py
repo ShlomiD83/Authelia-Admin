@@ -13,6 +13,7 @@ import re
 import secrets
 import shutil
 import tempfile
+import unicodedata
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -502,12 +503,19 @@ def parse_groups(raw):
 
 
 def password_policy():
-    """Authelia's password_policy from configuration.yml, as {'standard': {...}} or {'zxcvbn': {...}} or {}.
-    Authelia applies it only to passwords users set themselves, so this app checks it for the ones set here."""
+    """Authelia's password_policy from configuration.yml, as {'standard': {...}} or {'zxcvbn': {...}} or {};
+    None if the file exists but can't be read, so callers don't silently skip a policy that may be there.
+    Authelia applies it only to passwords users set themselves, so this app checks it for the ones set here.
+    Only this file is read: a policy in another of Authelia's config files isn't seen."""
+    if not os.path.exists(CONFIG_FILE):
+        return {}
     try:
         with open(CONFIG_FILE, encoding="utf-8") as fh:
-            pol = (yaml.safe_load(fh) or {}).get("password_policy") or {}
+            cfg = yaml.safe_load(fh) or {}
+        pol = (cfg.get("password_policy") or {}) if isinstance(cfg, dict) else {}
     except Exception:
+        return None
+    if not isinstance(pol, dict):
         return {}
     for kind in ("zxcvbn", "standard"):
         sub = pol.get(kind) or {}
@@ -523,18 +531,42 @@ def _int(value, default):
         return default
 
 
-def password_rules():
-    """Short description of the active policy, for the password fields."""
+def policy_min_length(pol):
+    """The shortest password allowed: Authelia's min_length when larger, never under 8."""
+    return max(8, _int(((pol or {}).get("standard") or {}).get("min_length"), 8))
+
+
+def policy_min_score(pol):
+    """zxcvbn min_score; 0, empty or invalid means Authelia's default of 3."""
+    return min(4, _int(pol["zxcvbn"].get("min_score"), 3) or 3)
+
+
+# Character classes as Authelia's Go code sees them (unicode.IsUpper / IsLower / IsNumber, and punctuation
+# or symbol for special), so a space doesn't count as a special character.
+_CHAR_RULES = (("require_uppercase", "an uppercase letter", lambda c: unicodedata.category(c) == "Lu"),
+               ("require_lowercase", "a lowercase letter", lambda c: unicodedata.category(c) == "Ll"),
+               ("require_number", "a number", lambda c: unicodedata.category(c).startswith("N")),
+               ("require_special", "a special character", lambda c: unicodedata.category(c)[0] in "PS"))
+_POLICY_UNREADABLE = ("configuration.yml can't be read, so Authelia's password policy can't be checked. "
+                      "Fix the file on the Configuration page first.")
+
+
+def password_form_ctx():
+    """Template values for the password fields: the rules to show and the browser's minlength."""
     pol = password_policy()
+    return dict(pw_rules=password_rules(pol), pw_min=policy_min_length(pol))
+
+
+def password_rules(pol):
+    """Short description of the active policy, for the password fields."""
+    if pol is None:
+        return "configuration.yml can't be read, so passwords can't be checked against Authelia's policy"
     if "zxcvbn" in pol:
-        return f"min 8, strength score {_int(pol['zxcvbn'].get('min_score'), 3)} of 4 (Authelia's zxcvbn policy)"
+        return f"min 8, strength score {policy_min_score(pol)} of 4 (Authelia's zxcvbn policy)"
     if "standard" in pol:
         s = pol["standard"]
-        parts = [f"min {max(8, _int(s.get('min_length'), 8))}"]
-        parts += [label for key, label in (("require_uppercase", "an uppercase letter"),
-                                           ("require_lowercase", "a lowercase letter"),
-                                           ("require_number", "a number"),
-                                           ("require_special", "a special character")) if s.get(key) is True]
+        parts = [f"min {policy_min_length(pol)}"]
+        parts += [label for key, label, _ in _CHAR_RULES if s.get(key) is True]
         return ", ".join(parts) + " (Authelia's password policy)"
     return "min 8"
 
@@ -545,23 +577,21 @@ def validate_password(pw):
     if len(pw) > 128:
         return "Password must be at most 128 characters."
     pol = password_policy()
+    if pol is None:
+        return _POLICY_UNREADABLE
     if "standard" in pol:
         s = pol["standard"]
-        min_len, max_len = _int(s.get("min_length"), 8), _int(s.get("max_length"), 0)
+        min_len, max_len = policy_min_length(pol), _int(s.get("max_length"), 0)
         if len(pw) < min_len:
             return f"Password must be at least {min_len} characters (Authelia's password policy)."
-        if max_len and len(pw) > max_len:
+        if max_len > 0 and len(pw) > max_len:
             return f"Password must be at most {max_len} characters (Authelia's password policy)."
-        missing = [label for key, label, test in (
-            ("require_uppercase", "an uppercase letter", str.isupper),
-            ("require_lowercase", "a lowercase letter", str.islower),
-            ("require_number", "a number", str.isdigit),
-            ("require_special", "a special character", lambda c: not c.isalnum()),
-        ) if s.get(key) is True and not any(test(c) for c in pw)]
+        missing = [label for key, label, test in _CHAR_RULES
+                   if s.get(key) is True and not any(test(c) for c in pw)]
         if missing:
             return "Password needs " + ", ".join(missing) + " (Authelia's password policy)."
     if "zxcvbn" in pol:
-        min_score = _int(pol["zxcvbn"].get("min_score"), 3)
+        min_score = policy_min_score(pol)
         score = zxcvbn(pw)["score"]
         if score < min_score:
             return (f"Password is too weak: strength {score} of 4, Authelia's policy needs {min_score}. "
@@ -1266,7 +1296,7 @@ def user_new():
             save_users(all_users)
             audit("User created", name, "groups: " + (", ".join(all_users[name]["groups"]) or "none"))
             return after_user_change(f"User '{name}' created.")
-    return render_template("user_form.html", user=None, name="", page="users", pw_rules=password_rules())
+    return render_template("user_form.html", user=None, name="", page="users", **password_form_ctx())
 
 
 @app.route("/users/<name>", methods=["GET", "POST"])
@@ -1312,7 +1342,7 @@ def user_edit(name):
             return after_user_change(f"User '{name}' updated.")
         flash(f"No changes to '{name}'.", "ok")
         return redirect(url_for("users"))
-    return render_template("user_form.html", user=u, name=name, page="users", pw_rules=password_rules())
+    return render_template("user_form.html", user=u, name=name, page="users", **password_form_ctx())
 
 
 @app.route("/users/<name>/reset2fa", methods=["POST"])
@@ -1324,11 +1354,12 @@ def user_reset_2fa(name):
     if not AUTHELIA_BIN:
         flash("authelia binary not available in this image.", "error")
         return redirect(url_for("user_edit", name=name))
-    cmds = [("TOTP", ["storage", "user", "totp", "delete", name]),
-            ("WebAuthn", ["storage", "user", "webauthn", "delete", name, "--all"])]
+    # "--" ends the options, so a name starting with "-" (possible in a hand-edited users file) stays a name
+    cmds = [("TOTP", ["storage", "user", "totp", "delete"]),
+            ("WebAuthn", ["storage", "user", "webauthn", "delete", "--all"])]
     msgs, failed = [], False
     for label, c in cmds:
-        r = subprocess.run([AUTHELIA_BIN, *c, "--config", CONFIG_FILE],
+        r = subprocess.run([AUTHELIA_BIN, *c, "--config", CONFIG_FILE, "--", name],
                            capture_output=True, text=True, timeout=30, env=CLI_ENV)
         out = cli_message(r.stdout + r.stderr)
         low = out.lower()
