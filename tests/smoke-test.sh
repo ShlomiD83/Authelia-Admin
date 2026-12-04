@@ -45,7 +45,9 @@ MOUNT="$DATA"
 if command -v cygpath >/dev/null 2>&1; then MOUNT="$(cygpath -w "$DATA")"; fi
 
 echo "Starting $IMAGE"
+# Hardened as recommended in docker-compose.yml, so a change that writes outside /config or /tmp fails here
 MSYS_NO_PATHCONV=1 docker run -d --name "$NAME" -p "127.0.0.1:${PORT}:8080" \
+  --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
   -e ADMIN_USER=admin -e ADMIN_PASSWORD="$ADMIN_PW" -e SECRET_KEY="$(openssl rand -hex 32)" \
   -e TZ=Asia/Jerusalem -v "$MOUNT:/config" "$IMAGE" >/dev/null || { echo "docker run failed"; exit 1; }
 
@@ -161,6 +163,7 @@ if command -v cygpath >/dev/null 2>&1; then SMOUNT="$(cygpath -w "$SECRETS")"; f
 P2=$((PORT + 1))
 B2="http://127.0.0.1:${P2}"
 MSYS_NO_PATHCONV=1 docker run -d --name "$NAME2" -p "127.0.0.1:${P2}:8080" -e ADMIN_USER=admin \
+  --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
   -e ADMIN_PASSWORD_HASH_FILE=/run/secrets/admin_password_hash -e SECRET_KEY_FILE=/run/secrets/secret_key \
   -e ADMIN_TOTP_SECRET_FILE=/run/secrets/admin_totp_secret \
   -v "$MOUNT:/config" -v "$SMOUNT:/run/secrets:ro" "$IMAGE" >/dev/null
