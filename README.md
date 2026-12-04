@@ -134,7 +134,7 @@ The four hardening lines are optional but recommended: the root filesystem is re
 | `ADMIN_PASSWORD_HASH_FILE` | – | File containing the hash (no `$` escaping needed). The same `_FILE` form works for the other secrets, see below. |
 | `ADMIN_IDLE_TIMEOUT` | `30` | Minutes without activity (page loads, actions, typing or clicking) before the admin is signed out; a warning appears a minute before. `0` turns it off. |
 | `SECRET_KEY` | random per start | Signs the session cookie and each stored passkey. **Set it**, otherwise every restart logs you out; with passkeys on the app refuses to start without it. Use a long random value. Changing it later makes existing passkeys "not trusted" until you trust them again on the Security page. |
-| `COOKIE_SECURE` | `true` | The session cookie is sent over HTTPS only. Set `false` only to use plain `http://` on a trusted network; otherwise sign-in fails over plain HTTP (the sign-in page says so). `localhost` counts as secure. |
+| `COOKIE_SECURE` | `true` | The session cookie is sent over HTTPS only. Set `false` only to use plain `http://` on a trusted network; otherwise sign-in fails over plain HTTP ("Bad CSRF token"). `localhost` counts as secure. |
 | `TZ` | `UTC` | Time zone (IANA name) for backup file names and timestamps. |
 
 One of `ADMIN_PASSWORD`, `ADMIN_PASSWORD_HASH` or `ADMIN_PASSWORD_HASH_FILE` is required; the container refuses to start without one, and also with the example compose file's placeholders (`change-me-now`, `generate-with-openssl-rand-hex-32`). A hash that does not start with `$argon2` also stops the start (usually a sign of missing `$$` escaping).

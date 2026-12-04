@@ -632,8 +632,7 @@ def password_login_allowed():
 
 
 def login_ctx():
-    return dict(show_passkey=PASSKEYS_ENABLED and bool(trusted_passkeys()), password_ok=password_login_allowed(),
-                cookie_secure=COOKIE_SECURE)
+    return dict(show_passkey=PASSKEYS_ENABLED and bool(trusted_passkeys()), password_ok=password_login_allowed())
 
 
 @app.route("/login", methods=["GET", "POST"])
