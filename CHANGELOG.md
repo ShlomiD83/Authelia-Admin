@@ -6,6 +6,10 @@ entries are headed by date. Changes not yet in a published image are listed unde
 
 ## Unreleased
 
+Nothing yet.
+
+## 2026-12-04 (image `2026.12.04-2047`)
+
 ### Changed
 - `ADMIN_PASSWORD_HASH` is checked fully at start (parsed and verified once), not only for a leading `$argon2`.
   A malformed hash stops the container with a message naming the likely mistake: doubled `$$` in a file, `$`
