@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 
 import yaml
 from argon2 import PasswordHasher
+from zxcvbn import zxcvbn
 from argon2.exceptions import VerifyMismatchError
 from flask import (Flask, abort, flash, g, has_request_context, jsonify, make_response, redirect, render_template,
                    request, send_from_directory, session, url_for)
@@ -500,11 +501,71 @@ def parse_groups(raw):
     return sorted({g.strip() for g in re.split(r"[,\n]", raw or "") if g.strip()})
 
 
+def password_policy():
+    """Authelia's password_policy from configuration.yml, as {'standard': {...}} or {'zxcvbn': {...}} or {}.
+    Authelia applies it only to passwords users set themselves, so this app checks it for the ones set here."""
+    try:
+        with open(CONFIG_FILE, encoding="utf-8") as fh:
+            pol = (yaml.safe_load(fh) or {}).get("password_policy") or {}
+    except Exception:
+        return {}
+    for kind in ("zxcvbn", "standard"):
+        sub = pol.get(kind) or {}
+        if isinstance(sub, dict) and sub.get("enabled") is True:
+            return {kind: sub}
+    return {}
+
+
+def _int(value, default):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def password_rules():
+    """Short description of the active policy, for the password fields."""
+    pol = password_policy()
+    if "zxcvbn" in pol:
+        return f"min 8, strength score {_int(pol['zxcvbn'].get('min_score'), 3)} of 4 (Authelia's zxcvbn policy)"
+    if "standard" in pol:
+        s = pol["standard"]
+        parts = [f"min {max(8, _int(s.get('min_length'), 8))}"]
+        parts += [label for key, label in (("require_uppercase", "an uppercase letter"),
+                                           ("require_lowercase", "a lowercase letter"),
+                                           ("require_number", "a number"),
+                                           ("require_special", "a special character")) if s.get(key) is True]
+        return ", ".join(parts) + " (Authelia's password policy)"
+    return "min 8"
+
+
 def validate_password(pw):
     if len(pw) < 8:
         return "Password must be at least 8 characters."
     if len(pw) > 128:
         return "Password must be at most 128 characters."
+    pol = password_policy()
+    if "standard" in pol:
+        s = pol["standard"]
+        min_len, max_len = _int(s.get("min_length"), 8), _int(s.get("max_length"), 0)
+        if len(pw) < min_len:
+            return f"Password must be at least {min_len} characters (Authelia's password policy)."
+        if max_len and len(pw) > max_len:
+            return f"Password must be at most {max_len} characters (Authelia's password policy)."
+        missing = [label for key, label, test in (
+            ("require_uppercase", "an uppercase letter", str.isupper),
+            ("require_lowercase", "a lowercase letter", str.islower),
+            ("require_number", "a number", str.isdigit),
+            ("require_special", "a special character", lambda c: not c.isalnum()),
+        ) if s.get(key) is True and not any(test(c) for c in pw)]
+        if missing:
+            return "Password needs " + ", ".join(missing) + " (Authelia's password policy)."
+    if "zxcvbn" in pol:
+        min_score = _int(pol["zxcvbn"].get("min_score"), 3)
+        score = zxcvbn(pw)["score"]
+        if score < min_score:
+            return (f"Password is too weak: strength {score} of 4, Authelia's policy needs {min_score}. "
+                    "Make it longer or less predictable, or use Generate.")
     return None
 
 
@@ -671,7 +732,7 @@ def security_page(new_secret=None, verified=None):
             title="Authenticator setup QR code")
     resp = make_response(render_template(
         "security.html", page="security",
-        passkeys=[dict(p, trusted=pk_trusted(p)) for p in load_passkeys()], signing=PASSKEY_SIGNING,
+        passkeys=[dict(p, trusted=pk_trusted(p)) for p in load_passkeys()],
         enabled=PASSKEYS_ENABLED, lib_ok=WEBAUTHN_OK, rp_id=RP_ID, origin=RP_ORIGIN,
         passkey_only=PASSKEY_ONLY, totp_enabled=bool(TOTP_SECRET),
         new_secret=new_secret, verified=verified, qr=qr))
@@ -1206,7 +1267,7 @@ def user_new():
             save_users(all_users)
             audit("User created", name, "groups: " + (", ".join(all_users[name]["groups"]) or "none"))
             return after_user_change(f"User '{name}' created.")
-    return render_template("user_form.html", user=None, name="", page="users")
+    return render_template("user_form.html", user=None, name="", page="users", pw_rules=password_rules())
 
 
 @app.route("/users/<name>", methods=["GET", "POST"])
@@ -1252,7 +1313,7 @@ def user_edit(name):
             return after_user_change(f"User '{name}' updated.")
         flash(f"No changes to '{name}'.", "ok")
         return redirect(url_for("users"))
-    return render_template("user_form.html", user=u, name=name, page="users")
+    return render_template("user_form.html", user=u, name=name, page="users", pw_rules=password_rules())
 
 
 @app.route("/users/<name>/reset2fa", methods=["POST"])

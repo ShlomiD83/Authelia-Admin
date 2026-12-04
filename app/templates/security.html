@@ -13,9 +13,6 @@ ADMIN_ORIGIN: https://admin.example.com</pre>
   <p style="color:var(--mut);margin:.5rem 0 0">Use your real domain. The site has to be opened over HTTPS on exactly that domain, and passkeys are tied to it.</p>
   {% else %}
   <p style="color:var(--mut);margin:0 0 .75rem">Sign in with Face ID, a fingerprint, a PIN, or a security key instead of a password. Domain: <code>{{ rp_id }}</code></p>
-  {% if not signing %}
-  <div class="flash error">Passkeys aren't protected against changes made outside this app, because <code>SECRET_KEY</code> isn't set. Set a fixed <code>SECRET_KEY</code> (or <code>SECRET_KEY_FILE</code>): then each passkey is signed, and one added directly to <code>admin_passkeys.json</code> can't be used to sign in.</div>
-  {% endif %}
   {% set untrusted = passkeys|rejectattr('trusted')|list %}
   {% if untrusted %}
   <div class="flash error">{{ untrusted|length }} passkey{{ 's aren\'t' if untrusted|length != 1 else ' isn\'t' }} trusted, so {{ 'they' if untrusted|length != 1 else 'it' }} can't be used to sign in. This happens to passkeys added before signing existed, added or changed outside this app, or after <code>SECRET_KEY</code> changed. Click <b>Trust</b> only if you recognise the name and date; otherwise remove it.</div>

@@ -205,10 +205,13 @@ document.addEventListener("click", function (e) {
   var b = e.target.closest("[data-genpw]");
   if (!b) return;
   var f = document.getElementById(b.getAttribute("data-genpw"));
-  var a = new Uint32Array(20);
-  crypto.getRandomValues(a);
   var cs = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789-_!@#%";
-  f.value = Array.from(a, function (n) { return cs[n % cs.length]; }).join("");
+  var a = new Uint32Array(20), pw;
+  do {  // until it has every character type, so any password policy accepts it
+    crypto.getRandomValues(a);
+    pw = Array.from(a, function (n) { return cs[n % cs.length]; }).join("");
+  } while (!(/[A-Z]/.test(pw) && /[a-z]/.test(pw) && /[0-9]/.test(pw) && /[^A-Za-z0-9]/.test(pw)));
+  f.value = pw;
   f.type = "text";
 });
 

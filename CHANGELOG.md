@@ -6,7 +6,14 @@ entries are headed by date. Changes not yet in a published image are listed unde
 
 ## Unreleased
 
-Nothing yet.
+### Security
+- Passwords set or created here follow Authelia's `password_policy` from `configuration.yml`: the standard
+  rules (length, uppercase, lowercase, number, special character) or the zxcvbn strength score. Authelia only
+  applies the policy to passwords users change themselves. The password fields show the active rules, and
+  **Generate** always makes a password with every character type.
+
+### Removed
+- The Security page's warning about passkeys without `SECRET_KEY`; the app no longer starts in that state.
 
 ## 2026-12-04 (image `2026.12.04-1449`)
 

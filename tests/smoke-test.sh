@@ -137,6 +137,26 @@ post /users/new --data-urlencode "csrf=$T" --data-urlencode "username=-all" --da
      --data-urlencode "displayname=Dash" --data-urlencode "email=dash@example.com"
 check "a username starting with - is refused" bash -c "body_has() { grep -q -- \"\$1\" '$WORK/body'; }; \
   body_has 'may not start with' && ! grep -q -- '^  -all:' '$DATA/users_database.yml'"
+# Authelia's password_policy also applies to passwords set here
+set_bob_pw() {
+  get /users/bob; T="$(csrf)"
+  post /users/bob --data-urlencode "csrf=$T" --data-urlencode "action=password" --data-urlencode "password=$1"
+}
+cp "$DATA/configuration.yml" "$WORK/cfg-before-policy"
+printf 'password_policy:\n  standard:\n    enabled: true\n    min_length: 10\n    require_number: true\n    require_special: true\n' \
+  >> "$DATA/configuration.yml"
+set_bob_pw "Longenoughpassword"
+check "the standard password policy refuses a password without a number or special character" \
+  bash -c "grep -q 'needs a number, a special character' '$WORK/body'"
+cat "$WORK/cfg-before-policy" > "$DATA/configuration.yml"
+printf 'password_policy:\n  zxcvbn:\n    enabled: true\n    min_score: 4\n' >> "$DATA/configuration.yml"
+BEFORE_PW="$(grep -A6 '^  bob:' "$DATA/users_database.yml" | grep password)"
+set_bob_pw "Password1!"
+check "the zxcvbn policy refuses a weak password" bash -c "grep -q 'too weak' '$WORK/body' && \
+  [ \"\$(grep -A6 '^  bob:' '$DATA/users_database.yml' | grep password)\" = '$BEFORE_PW' ]"
+set_bob_pw "vX7#qL2m!Rt9@wZp4Kd"
+check "the zxcvbn policy accepts a strong password" landed_on "/users"
+cat "$WORK/cfg-before-policy" > "$DATA/configuration.yml"
 check "actions are recorded in the admin log" bash -c "grep -q 'Configuration saved' '$DATA/admin_audit.log' && grep -q 'Password set' '$DATA/admin_audit.log'"
 
 echo "Security"
