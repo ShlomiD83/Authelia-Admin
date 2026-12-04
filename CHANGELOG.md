@@ -6,6 +6,10 @@ entries are headed by date. Changes not yet in a published image are listed unde
 
 ## Unreleased
 
+Nothing yet.
+
+## 2026-12-04 (image `2026.12.04-2011`)
+
 ### Removed
 - The sign-in page's warning about plain `http` with `COOKIE_SECURE` on. Over plain HTTP sign-in still fails
   with "Bad CSRF token"; the README's troubleshooting table explains it.
