@@ -147,12 +147,43 @@ def totp_uri(secret):
 ADMIN_PASSWORD = secret_env("ADMIN_PASSWORD")                 # or ADMIN_PASSWORD_FILE
 # Safest way to supply the hash: a file, ADMIN_PASSWORD_HASH_FILE (no compose `$` escaping needed).
 ADMIN_PASSWORD_HASH = secret_env("ADMIN_PASSWORD_HASH")
-if ADMIN_PASSWORD_HASH and not ADMIN_PASSWORD_HASH.startswith("$argon2"):
-    stop("ADMIN_PASSWORD_HASH does not look like an argon2 hash "
-                     "(did compose mangle the '$' signs? use ADMIN_PASSWORD_HASH_FILE).")
 
 # Authelia's documented argon2id defaults.
 ph = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=4, hash_len=32, salt_len=16)
+
+
+def hash_problem(h, from_file):
+    """Why `h` isn't a usable argon2 hash, in words that point at the usual mistake; None if it's fine.
+    Checked once at start, so a broken hash stops the container instead of failing every sign-in later.
+    The hash itself is never printed."""
+    where = "ADMIN_PASSWORD_HASH_FILE" if from_file else "ADMIN_PASSWORD_HASH"
+    if "\n" in h:
+        return f"{where} has more than one line; it must hold only the hash, on a single line."
+    if h[:1] in "'\"" or h[-1:] in "'\"":
+        return f"{where} is wrapped in quotes; remove them" + (" from the file." if from_file else ".")
+    if any(c.isspace() for c in h):
+        return f"{where} contains spaces; it must be the hash alone."
+    if "$$" in h:
+        return (f"{where} has doubled dollar signs ($$). Write each $ once"
+                + (" in the file; $$ is only for a hash written straight into the compose file." if from_file
+                   else ": compose turns $$ into $, so $$ here means the value was escaped twice."))
+    if not h.startswith("$argon2"):
+        return (f"{where} doesn't start with $argon2." + (
+            "" if from_file else " Compose probably replaced the $... parts as variables: write every $ as $$ "
+                                 "in the compose file, or better use ADMIN_PASSWORD_HASH_FILE."))
+    try:
+        ph.verify(h, "")       # a real verify, so damaged parameters or base64 are caught too
+    except VerifyMismatchError:
+        return None            # valid hash (of some other password, as expected)
+    except Exception as e:
+        return f"{where} isn't a valid argon2 hash ({e}). Generate it again, see the README."
+    return f"{where} is the hash of an empty password. Choose a real password."
+
+
+if ADMIN_PASSWORD_HASH:
+    _problem = hash_problem(ADMIN_PASSWORD_HASH, bool(os.environ.get("ADMIN_PASSWORD_HASH_FILE", "").strip()))
+    if _problem:
+        stop(_problem)
 
 if not (ADMIN_PASSWORD or ADMIN_PASSWORD_HASH):
     stop("Set ADMIN_PASSWORD, ADMIN_PASSWORD_HASH or ADMIN_PASSWORD_HASH_FILE (argon2id) to protect this UI.")

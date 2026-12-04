@@ -245,6 +245,14 @@ refuses "the example SECRET_KEY stops the container" "SECRET_KEY is still the ex
   -e ADMIN_PASSWORD="$ADMIN_PW" -e SECRET_KEY=generate-with-openssl-rand-hex-32
 refuses "passkeys without SECRET_KEY stop the container" "Passkeys are on" \
   -e ADMIN_PASSWORD="$ADMIN_PW" -e ADMIN_RP_ID=admin.example.com -e ADMIN_ORIGIN=https://admin.example.com
+# a broken ADMIN_PASSWORD_HASH stops the start with a message naming the mistake
+GOOD_HASH="$(cat "$SECRETS/admin_password_hash")"
+refuses "a hash with doubled \$\$ stops the container" "doubled dollar signs" \
+  -e ADMIN_PASSWORD_HASH="${GOOD_HASH//\$/\$\$}"
+refuses "a quoted hash stops the container" "wrapped in quotes" -e ADMIN_PASSWORD_HASH="\"$GOOD_HASH\""
+refuses "a hash whose \$ parts compose replaced stops the container" "t start with" \
+  -e ADMIN_PASSWORD_HASH="${GOOD_HASH#\$argon2id\$v}"
+refuses "a damaged hash stops the container" "a valid argon2 hash" -e ADMIN_PASSWORD_HASH="${GOOD_HASH%????}!!!!"
 docker rm -f "$NAME2" >/dev/null 2>&1
 
 echo "Container"

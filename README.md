@@ -137,7 +137,7 @@ The four hardening lines are optional but recommended: the root filesystem is re
 | `COOKIE_SECURE` | `true` | The session cookie is sent over HTTPS only. Set `false` only to use plain `http://` on a trusted network; otherwise sign-in fails over plain HTTP ("Bad CSRF token"). `localhost` counts as secure. |
 | `TZ` | `UTC` | Time zone (IANA name) for backup file names and timestamps. |
 
-One of `ADMIN_PASSWORD`, `ADMIN_PASSWORD_HASH` or `ADMIN_PASSWORD_HASH_FILE` is required; the container refuses to start without one, and also with the example compose file's placeholders (`change-me-now`, `generate-with-openssl-rand-hex-32`). A hash that does not start with `$argon2` also stops the start (usually a sign of missing `$$` escaping).
+One of `ADMIN_PASSWORD`, `ADMIN_PASSWORD_HASH` or `ADMIN_PASSWORD_HASH_FILE` is required; the container refuses to start without one, and also with the example compose file's placeholders (`change-me-now`, `generate-with-openssl-rand-hex-32`). The hash is checked fully at start: one that isn't a valid argon2 hash stops the container with a message naming the likely mistake (missing or doubled `$$` escaping, quotes, extra lines in the file, a damaged value).
 
 Secrets can come from a file instead (Docker or Compose secrets, for example `/run/secrets/…`): add `_FILE` to the name and give the file's path, for `ADMIN_PASSWORD`, `ADMIN_PASSWORD_HASH`, `ADMIN_TOTP_SECRET` and `SECRET_KEY`. `AUTHELIA_STORAGE_ENCRYPTION_KEY_FILE` works too (Authelia's CLI reads it itself). The value then stays out of `docker inspect` and Portainer. The app must be able to read the file, and an unreadable or empty file stops it with an error. Step by step: [Secrets in files](#secrets-in-files).
 
@@ -201,7 +201,7 @@ Passkeys are enabled when both `ADMIN_RP_ID` and `ADMIN_ORIGIN` are set.
 
 ```bash
 read -rs -p "Admin password: " PW; echo
-docker run --rm --entrypoint /usr/local/bin/authelia authelia-admin:latest crypto hash generate argon2 --password "$PW" | sed 's/^Digest: //; s/$/$$/g'; unset PW
+docker run --rm --entrypoint /usr/local/bin/authelia authelia-admin:latest crypto hash generate argon2 --password "$PW" | sed 's/^Digest: //; s/\$/$$/g'; unset PW
 ```
 
 Run it after `docker compose build` (the image is named `authelia-admin:latest` in the example compose file; with the prebuilt image use `romekd/authelia-admin:latest`). The output already has every `$` doubled; paste it in single quotes as `ADMIN_PASSWORD_HASH`.
@@ -483,7 +483,8 @@ GitHub pauses scheduled workflows in repositories with no activity for 60 days (
 | "Bad request: Bad CSRF token" | Opened over plain HTTP while `COOKIE_SECURE` is on (the default). Use HTTPS, or on a trusted network set `COOKIE_SECURE: "false"`. |
 | Container exits with "still the example value" | `ADMIN_PASSWORD` or `SECRET_KEY` is the example compose file's placeholder. Set your own (`openssl rand -hex 32` for the key). |
 | Container exits with "Passkeys are on … SECRET_KEY is not" | Passkeys need a fixed `SECRET_KEY`. Set one. |
-| "Invalid credentials" with a hash | The `$` signs were not doubled (`$$`) in compose. Use the command above or `ADMIN_PASSWORD_HASH_FILE`. |
+| Container exits with a message about `ADMIN_PASSWORD_HASH` | The hash is malformed; the message says how (doubled `$$` in a file, `$` not doubled in compose, quotes, more than one line). Generate it again with the command above, or use `ADMIN_PASSWORD_HASH_FILE`. |
+| "Invalid credentials" with a valid hash | The hash is of a different password. Generate it again. |
 | Container exits with "Cannot read …_FILE" | The file is missing, or the `user:` UID can't read it (`sudo chown` it to that UID, mode 600). The message names the variable and path. |
 | Everyone is logged out after a restart | Neither `SECRET_KEY` nor `SECRET_KEY_FILE` is set. |
 | A new user gets "Incorrect username or password" (Authelia's log: `user not found`), or only the old password works after a change | Authelia hasn't reloaded `users_database.yml`: it reads it only at start unless `authentication_backend.file.watch: true` is set. Restart Authelia (the Users page offers it after each change), or set `watch: true` and restart once. |

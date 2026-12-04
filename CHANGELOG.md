@@ -6,7 +6,15 @@ entries are headed by date. Changes not yet in a published image are listed unde
 
 ## Unreleased
 
-Nothing yet.
+### Changed
+- `ADMIN_PASSWORD_HASH` is checked fully at start (parsed and verified once), not only for a leading `$argon2`.
+  A malformed hash stops the container with a message naming the likely mistake: doubled `$$` in a file, `$`
+  not doubled in compose, quotes, more than one line, spaces, or a damaged value. Before, such a hash let the
+  container start and then refused every sign-in.
+
+### Fixed
+- README: the "Generate an admin password hash" command added `$$` at the end of the hash instead of doubling
+  each `$`, so its output didn't work in compose.
 
 ## 2026-12-04 (image `2026.12.04-2027`)
 
