@@ -6,7 +6,9 @@ entries are headed by date. Changes not yet in a published image are listed unde
 
 ## Unreleased
 
-Nothing yet.
+### Changed
+- cryptography 50.0.2 → 51.0.1 and pyOpenSSL 26.4.0 → 26.5.1 (used by passkeys). Dependabot now proposes
+  the two together, because each pyOpenSSL release only accepts a range of cryptography versions.
 
 ## 2026-12-04 (image `2026.12.04-2047`)
 
