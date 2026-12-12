@@ -171,7 +171,7 @@ Any other `AUTHELIA_*` variable you set on this container (for example `AUTHELIA
 | `PASSKEY_FILE` | `<config dir>/admin_passkeys.json` | Where public keys and counters are stored (private keys never leave your device). Each entry is signed with a key derived from `SECRET_KEY`; an entry added or changed outside the app is ignored for sign-in until a signed-in admin trusts it. |
 | `ADMIN_PASSKEY_ONLY` | `false` | `true` turns password login off while at least one passkey is registered. |
 
-Passkeys are enabled when both `ADMIN_RP_ID` and `ADMIN_ORIGIN` are set.
+Passkeys are enabled when both `ADMIN_RP_ID` and `ADMIN_ORIGIN` are set. Once a passkey is registered, the sign-in page leads with **Sign in with a passkey**; **Use password instead** opens the password form, and the browser remembers which one you used last.
 
 ### TOTP
 

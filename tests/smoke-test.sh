@@ -73,6 +73,8 @@ status_is() { awk '{print $2}' "$WORK/url" | grep -qx -- "$1"; }
 
 echo "Sign-in"
 get /login
+check "without passkeys the sign-in page is the plain password form" bash -c "grep -q 'name=\"password\"' '$WORK/body' && \
+  grep -q 'data-csrf=' '$WORK/body' && ! grep -qE 'data-signin-choice|data-pk-login' '$WORK/body'"
 T="$(csrf)"
 post /login --data-urlencode "csrf=$T" --data-urlencode "username=admin" --data-urlencode "password=wrong-password"
 check "wrong password is refused" body_has "Invalid credentials"

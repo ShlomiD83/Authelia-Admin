@@ -200,6 +200,34 @@ document.addEventListener("input", function (e) {
   });
 })();
 
+// ---- sign-in page: passkey first, password one click away; the last choice is remembered ----
+(function () {
+  var KEY = "signin-mode";
+  function remembered() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+  function show(box, mode, focus) {
+    box.setAttribute("data-mode", mode);
+    try { localStorage.setItem(KEY, mode); } catch (e) { /* private mode: just don't remember */ }
+    if (focus && mode === "password") {
+      var u = box.querySelector('input[name="username"]');
+      if (u) u.focus();
+    }
+  }
+  document.addEventListener("DOMContentLoaded", function () {
+    var box = document.querySelector("[data-signin-choice]");
+    if (!box) return;
+    // a failed password attempt comes back on the password form
+    var mode = box.getAttribute("data-open") || remembered();
+    box.setAttribute("data-mode", mode === "password" ? "password" : "passkey");
+    if (mode === "password") { var u = box.querySelector('input[name="username"]'); if (u) u.focus(); }
+  });
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-signin-show]");
+    if (!b) return;
+    var box = b.closest("[data-signin-choice]");
+    if (box) show(box, b.getAttribute("data-signin-show"), true);
+  });
+})();
+
 // ---- password generator ----
 document.addEventListener("click", function (e) {
   var b = e.target.closest("[data-genpw]");

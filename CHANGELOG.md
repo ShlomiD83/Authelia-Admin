@@ -6,7 +6,11 @@ entries are headed by date. Changes not yet in a published image are listed unde
 
 ## Unreleased
 
-Nothing yet.
+### Changed
+- Sign-in page leads with the passkey once one is registered: a larger logo and one **Sign in with a passkey**
+  button, with **Use password instead** opening the password form. The browser remembers the last choice, and
+  a wrong password comes back on the password form. Without a passkey the page is the plain password form, as
+  before.
 
 ## 2026-12-08 (image `2026.12.08-0639`)
 
