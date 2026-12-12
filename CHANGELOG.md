@@ -6,6 +6,10 @@ entries are headed by date. Changes not yet in a published image are listed unde
 
 ## Unreleased
 
+Nothing yet.
+
+## 2026-12-12 (image `2026.12.12-2022`)
+
 ### Added
 - Duo Push support for Authelia's users, when `duo_api` is set in `configuration.yml`:
   - the Users page shows a **Duo** badge for users who picked a Duo device or chose Duo as their second
