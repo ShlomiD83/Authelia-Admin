@@ -200,7 +200,7 @@ print(sqlite3.connect('/config/db.sqlite3').execute(\"SELECT COUNT(*) FROM duo_d
 get /users
 check "the Users page shows Duo as a 2FA method" body_has 'title="Duo, method: push"'
 get /
-check "the dashboard shows Duo Push as configured" body_has "Duo Push"
+check "the dashboard shows Duo Push as configured, linking to the duo_api section" body_has "/config#duo_api"
 get /users/alice; T="$(csrf)"
 post /users/alice/reset2fa --data-urlencode "csrf=$T"
 check "Reset 2FA forgets the Duo device choice, after a database backup" bash -c \

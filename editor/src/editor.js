@@ -307,6 +307,23 @@ function setup(ta) {
     openLintPanel(view);
   });
 
+  // /config#<top-level key> (for example the dashboard's Duo Push row, #duo_api): open on that section
+  // instead of the first problem. Only plain key names, matched at the start of a line.
+  const section = decodeURIComponent(location.hash.slice(1));
+  if (/^[a-z][a-z0-9_]*$/.test(section)) {
+    const m = new RegExp("^" + section + ":", "m").exec(view.state.doc.toString());
+    if (m) {
+      jumped = true;
+      setTimeout(() => {
+        view.dispatch({
+          selection: { anchor: m.index, head: m.index + section.length },
+          effects: EditorView.scrollIntoView(m.index, { y: "start", yMargin: 24 })
+        });
+        view.focus();
+      }, 0);
+    }
+  }
+
   function toggle(label, key, apply) {
     const id = "ed-" + key;
     const wrap = el("label", { class: "ed-toggle", for: id });
