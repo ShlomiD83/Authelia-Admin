@@ -6,6 +6,10 @@ entries are headed by date. Changes not yet in a published image are listed unde
 
 ## Unreleased
 
+Nothing yet.
+
+## 2026-12-12 (image `2026.12.12-2029`)
+
 ### Fixed
 - The dashboard's **Duo Push** row opens the configuration editor at the `duo_api` section instead of the top
   of the file. The editor opens on any top-level section named in the address, for example `/config#duo_api`.
