@@ -31,7 +31,7 @@ Runs as a single container with a distroless runtime image and no pinned Autheli
 - Create, edit (display name, email, groups, disabled) and delete users in `users_database.yml`
 - Set or generate passwords, hashed with argon2id in Authelia's own format (t=3, m=64 MiB, p=4); plain passwords are never stored
 - Passwords set here follow Authelia's `password_policy` (standard rules or zxcvbn strength), which Authelia itself only applies to passwords users change themselves. The policy is read from `configuration.yml` only; if that file can't be parsed, setting passwords is refused until it's fixed
-- Per-user **Reset 2FA**: removes TOTP and WebAuthn registrations from Authelia's SQLite database through the Authelia CLI
+- Per-user **Reset 2FA**: removes TOTP and WebAuthn registrations from Authelia's SQLite database through the Authelia CLI, and forgets the user's chosen Duo device so Authelia asks again (the one direct write to Authelia's database, after a database backup; the Duo enrollment itself stays in Duo)
 - Search, stats and avatars on the Users page
 - After a user change, an offer to restart Authelia, which reads `users_database.yml` only at start (skipped when Authelia watches the file)
 
@@ -44,7 +44,7 @@ Runs as a single container with a distroless runtime image and no pinned Autheli
 - A "Modified" marker and a "Leave site?" prompt while edits are unsaved
 - Secrets (`jwt_secret`, `encryption_key`, client secrets, private keys, ...) blurred on screen until the cursor is in them
 - A notice as soon as `configuration.yml` is changed elsewhere while you edit
-- Activity page: recent sign-ins, failed attempts and current lockouts from Authelia's database, with Unban; the Users page shows each user's 2FA methods and last sign-in
+- Activity page: recent sign-ins, failed attempts and current lockouts from Authelia's database, with Unban; the Users page shows each user's 2FA methods (TOTP, passkeys, Duo Push) and last sign-in
 - Admin action log: every change made through this app (and admin sign-ins) with time, IP and details, shown on the Activity page
 - Open a configuration backup in the editor to review, adjust and save it with validation
 - Won't silently overwrite changes made elsewhere: if `configuration.yml` changed on disk (for example over SSH) after you opened the page, Save stops and shows the difference, and you choose to load the current file or overwrite it

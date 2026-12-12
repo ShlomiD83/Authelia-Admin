@@ -189,6 +189,24 @@ check "Reset 2FA then finds nothing left" bash -c "! MSYS_NO_PATHCONV=1 docker e
 reset_2fa -dash
 check "Reset 2FA works for a name starting with -" body_has "TOTP: removed"
 cat "$WORK/users-before-dash" > "$DATA/users_database.yml"
+# Duo Push: alice picked a Duo device in Authelia; the app shows it and Reset 2FA forgets the choice
+cp "$DATA/configuration.yml" "$WORK/cfg-before-duo"
+printf 'duo_api:\n  hostname: api-123456.duosecurity.com\n  integration_key: DIXXXXXXXXXXXXXXXXXX\n  secret_key: smoke-test-not-a-real-duo-secret\n' \
+  >> "$DATA/configuration.yml"
+docker exec "$NAME" python -c "import sqlite3; c = sqlite3.connect('/config/db.sqlite3'); \
+c.execute(\"INSERT INTO duo_devices (username, device, method) VALUES ('alice', 'DPXXXXXXXXXXXXXXXXXX', 'push')\"); c.commit()"
+duo_rows() { docker exec "$NAME" python -c "import sqlite3; \
+print(sqlite3.connect('/config/db.sqlite3').execute(\"SELECT COUNT(*) FROM duo_devices WHERE username = 'alice'\").fetchone()[0])"; }
+get /users
+check "the Users page shows Duo as a 2FA method" body_has 'title="Duo, method: push"'
+get /
+check "the dashboard shows Duo Push as configured" body_has "Duo Push"
+get /users/alice; T="$(csrf)"
+post /users/alice/reset2fa --data-urlencode "csrf=$T"
+check "Reset 2FA forgets the Duo device choice, after a database backup" bash -c \
+  "grep -q 'device choice cleared' '$WORK/body' && grep -q 'backed up first as' '$WORK/body'"
+check "the Duo row is gone from Authelia's database" [ "$(duo_rows)" = 0 ]
+cat "$WORK/cfg-before-duo" > "$DATA/configuration.yml"
 check "actions are recorded in the admin log" bash -c "grep -q 'Configuration saved' '$DATA/admin_audit.log' && grep -q 'Password set' '$DATA/admin_audit.log'"
 
 echo "Security"

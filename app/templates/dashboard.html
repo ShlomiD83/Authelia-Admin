@@ -31,6 +31,7 @@
     <a class="drow" href="{{ url_for('activity') }}"><span>Locked out now</span><span class="tag {{ 'bad' if sec.bans else 'ok' }}">{{ sec.bans }}</span></a>
     <a class="drow" href="{{ url_for('activity') }}"><span>Failed sign-ins, 24 h</span><span class="tag {{ 'warn' if sec.fail24 else 'ok' }}">{{ sec.fail24 }}</span></a>
     <a class="drow" href="{{ url_for('users') }}"><span>Users without 2FA</span><span class="tag {{ 'warn' if sec.no2fa else 'ok' }}">{{ sec.no2fa }} of {{ sec.active }}</span></a>
+    {% if sec.duo %}<a class="drow" href="{{ url_for('config') }}"><span>Duo Push</span><span class="tag ok">configured</span></a>{% endif %}
     {% else %}
     <p class="dsub">Authelia's database isn't available yet, so sign-ins and lockouts can't be shown.</p>
     {% endif %}

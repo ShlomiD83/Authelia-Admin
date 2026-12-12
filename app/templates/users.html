@@ -44,7 +44,7 @@
       <td data-label="Email">{{ u.email }}</td>
       <td data-label="Groups"><span>{% for g in u.groups or [] %}<span class="tag">{{ g }}</span>{% endfor %}</span></td>
       {% if sec is not none %}{% set s = sec.get(name, {}) %}
-      <td data-label="2FA"><span>{% if s.totp %}<span class="tag">TOTP</span>{% endif %}{% if s.passkeys %}<span class="tag">{{ s.passkeys }} passkey{{ 's' if s.passkeys != 1 }}</span>{% endif %}{% if not s.totp and not s.passkeys %}<span class="tag mut">none</span>{% endif %}</span></td>
+      <td data-label="2FA"><span>{% if s.totp %}<span class="tag">TOTP</span>{% endif %}{% if s.passkeys %}<span class="tag">{{ s.passkeys }} passkey{{ 's' if s.passkeys != 1 }}</span>{% endif %}{% if s.duo %}<span class="tag" title="Duo, method: {{ s.duo }}">Duo</span>{% endif %}{% if not s.totp and not s.passkeys and not s.duo %}<span class="tag mut">none</span>{% endif %}</span></td>
       <td data-label="Last sign-in">{{ s.last|when if s.last else '—' }}</td>
       {% endif %}
       <td><a class="btn sec" href="{{ url_for('user_edit', name=name) }}">Edit</a></td>

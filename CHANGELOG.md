@@ -6,7 +6,16 @@ entries are headed by date. Changes not yet in a published image are listed unde
 
 ## Unreleased
 
-Nothing yet.
+### Added
+- Duo Push support for Authelia's users, when `duo_api` is set in `configuration.yml`:
+  - the Users page shows a **Duo** badge for users who picked a Duo device or chose Duo as their second
+    factor;
+  - the dashboard counts them as having 2FA (before, Duo-only users were counted as "without 2FA") and shows
+    Duo Push as configured;
+  - **Reset 2FA** also forgets the user's chosen Duo device, so Authelia asks which device at the next sign-in.
+    Authelia's CLI has no Duo command, so this is the one place the app writes to Authelia's database itself:
+    it takes a database backup first and deletes that one row in a single transaction. The user's Duo
+    enrollment and phones stay in Duo; the page links to the Duo Admin Panel for those.
 
 ## 2026-12-12 (image `2026.12.12-2007`)
 

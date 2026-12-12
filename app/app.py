@@ -1006,8 +1006,9 @@ def dashboard():
         finally:
             con.close()
         info = user_security_info() or {}
-        sec["no2fa"] = sum(1 for n in active if not (info.get(n, {}).get("totp") or info.get(n, {}).get("passkeys")))
+        sec["no2fa"] = sum(1 for n in active if not has_2fa(info.get(n)))
         sec["active"] = len(active)
+        sec["duo"] = duo_configured()
 
     # backups: count and the latest per file
     latest, count = {}, 0
@@ -1132,7 +1133,7 @@ def users():
                            changed=request.args.get("changed") == "1")
 
 
-# ---------- Authelia's database (read-only): sign-ins, bans, 2FA registrations ----------
+# ---------- Authelia's database (read-only, except Reset 2FA's Duo step): sign-ins, bans, 2FA registrations ----------
 def authelia_db():
     """Read-only connection to Authelia's SQLite database, or None if it isn't there or has no tables yet."""
     import sqlite3
@@ -1212,19 +1213,41 @@ def active_bans(con):
     return out
 
 
+def has_2fa(s):
+    """True if a user_security_info entry has any second factor: TOTP, a passkey, or Duo."""
+    return bool(s and (s.get("totp") or s.get("passkeys") or s.get("duo")))
+
+
+def duo_configured():
+    """True if configuration.yml sets up Authelia's Duo Push (duo_api with a hostname, not disabled)."""
+    try:
+        with open(CONFIG_FILE, encoding="utf-8") as fh:
+            duo = (yaml.safe_load(fh) or {}).get("duo_api")
+    except Exception:
+        return False
+    return isinstance(duo, dict) and bool(duo.get("hostname")) and duo.get("disable") is not True
+
+
 def user_security_info():
-    """{username: {"totp": bool, "passkeys": n, "last": datetime|None, "banned": bool}}; None if no database."""
+    """{username: {"totp": bool, "passkeys": n, "duo": method|None, "last": datetime|None, "banned": bool}};
+    None if no database. "duo" is the Duo method the user picked in Authelia (push, call, sms), or "push"
+    when Duo is their chosen second factor but no device is saved yet."""
     con = authelia_db()
     if not con:
         return None
     info = {}
     def get(u):
-        return info.setdefault(u, {"totp": False, "passkeys": 0, "last": None, "banned": False})
+        return info.setdefault(u, {"totp": False, "passkeys": 0, "duo": None, "last": None, "banned": False})
     try:
         for r in con.execute("SELECT username FROM totp_configurations"):
             get(r["username"])["totp"] = True
         for r in con.execute("SELECT username, COUNT(*) AS n FROM webauthn_credentials GROUP BY username"):
             get(r["username"])["passkeys"] = r["n"]
+        if duo_configured():
+            for r in con.execute("SELECT username FROM user_preferences WHERE second_factor_method = 'mobile_push'"):
+                get(r["username"])["duo"] = "push"
+            for r in con.execute("SELECT username, method FROM duo_devices"):
+                get(r["username"])["duo"] = r["method"] or "push"
         for r in con.execute("SELECT username, MAX(time) AS t FROM authentication_logs WHERE successful = 1 "
                              "GROUP BY username"):
             get(r["username"])["last"] = db_time(r["t"])
@@ -1404,9 +1427,54 @@ def user_reset_2fa(name):
         bad = r.returncode != 0 and not nothing
         failed = failed or bad
         msgs.append(f"{label}: " + (out if bad else "nothing registered" if nothing else "removed"))
+    duo_msg, duo_bad = reset_duo_device(name)
+    if duo_msg:
+        msgs.append("Duo: " + duo_msg)
+        failed = failed or duo_bad
     audit("2FA reset" + (" (partly failed)" if failed else ""), name, " | ".join(msgs))
     flash("2FA reset for '%s'. %s" % (name, " | ".join(msgs)), "error" if failed else "ok")
     return redirect(url_for("user_edit", name=name))
+
+
+def reset_duo_device(name):
+    """Forget the Duo device and method `name` picked in Authelia, so Authelia asks again at the next sign-in.
+    Returns (message, failed); message is "" when there's nothing to say (no Duo in use, nothing saved).
+
+    Authelia's CLI has no Duo command, so this is the one place the app writes to Authelia's database itself.
+    It is safe: it only removes a preference, never the user's Duo enrollment (that stays in Duo), so the user
+    still has to approve on an enrolled device. A database backup is taken first, the delete is one row in a
+    short transaction, and it waits for Authelia if Authelia is writing at that moment."""
+    import sqlite3
+    path = db_path()
+    if not os.path.isfile(path):
+        return "", False
+    try:
+        con = sqlite3.connect(path, timeout=30)
+        try:
+            row = con.execute("SELECT method FROM duo_devices WHERE username = ?", (name,)).fetchone()
+        finally:
+            con.close()
+    except sqlite3.Error as e:
+        if "no such table" in str(e):
+            return "", False
+        return f"not checked ({e})", True
+    if not row:
+        return ("nothing saved" if duo_configured() else ""), False
+    try:
+        backup, _ = make_db_backup()
+    except Exception as e:
+        return f"device choice not cleared, because the database backup failed first ({e})", True
+    try:
+        con = sqlite3.connect(path, timeout=30)
+        try:
+            with con:                                   # one transaction: commits, or rolls back on error
+                con.execute("DELETE FROM duo_devices WHERE username = ?", (name,))
+        finally:
+            con.close()
+    except sqlite3.Error as e:
+        return f"device choice not cleared ({e}); nothing was changed", True
+    return (f"device choice cleared; Authelia asks which device at the next sign-in "
+            f"(database backed up first as {os.path.basename(backup)})"), False
 
 
 def cli_message(text):
