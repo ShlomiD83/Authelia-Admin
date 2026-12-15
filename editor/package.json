@@ -14,7 +14,7 @@
     "@codemirror/lint": "6.9.8",
     "@codemirror/search": "6.7.3",
     "@codemirror/state": "6.7.6",
-    "@codemirror/view": "6.44.2",
+    "@codemirror/view": "6.44.3",
     "@lezer/highlight": "1.2.5",
     "@replit/codemirror-indentation-markers": "6.5.3",
     "yaml": "2.9.1"
