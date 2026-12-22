@@ -6,6 +6,10 @@ entries are headed by date. Changes not yet in a published image are listed unde
 
 ## Unreleased
 
+Nothing yet.
+
+## 2026-12-22 (image `2026.12.22-1132`)
+
 ### Changed
 - urllib3 2.8.0 → 2.8.1, webauthn 3.0.1 → 3.1.0 (passkeys), PyYAML 6.0.4 → 6.0.5, and in the configuration
   editor @codemirror/lang-yaml 6.1.3 → 6.1.4.
