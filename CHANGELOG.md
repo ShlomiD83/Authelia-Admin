@@ -6,7 +6,12 @@ entries are headed by date. Changes not yet in a published image are listed unde
 
 ## Unreleased
 
-Nothing yet.
+### Changed
+- urllib3 2.8.0 → 2.8.1, webauthn 3.0.1 → 3.1.0 (passkeys), PyYAML 6.0.4 → 6.0.5, and in the configuration
+  editor @codemirror/lang-yaml 6.1.3 → 6.1.4.
+- Dependabot now opens **one pull request a week** with every outdated dependency (Python packages, the
+  editor's npm packages and the GitHub Actions), tested once, with one notification that lists each package
+  and its old and new version. Before, each update had its own pull request and email.
 
 ## 2026-12-15 (image `2026.12.15-1228`)
 

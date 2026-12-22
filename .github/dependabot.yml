@@ -1,33 +1,34 @@
-# Weekly pull requests for outdated or vulnerable dependencies. Nothing is merged automatically: each
-# pull request gets a test build, and you are notified to review and merge it
-# (see workflows/dependabot-check.yml).
+# One pull request a week with every outdated dependency: the Python packages, the configuration editor's
+# npm packages (CodeMirror and esbuild, bundled into the image) and the GitHub Actions. Nothing is merged
+# automatically: the pull request gets one test build and smoke test, and you are notified once to review
+# and merge it (see workflows/dependabot-check.yml).
+#
+# Security fixes can skip the wait: with Dependabot alerts and security updates switched on (Settings →
+# Advanced Security), a package with a known vulnerability gets its own pull request as soon as the
+# advisory is published, with the same test. Without them, fixes arrive in the Monday batch.
+#
+# Updating everything together also keeps pairs that depend on each other in step, such as pyOpenSSL
+# (needed by webauthn) and cryptography, whose separate pull requests failed when one got ahead.
 version: 2
+
+multi-ecosystem-groups:
+  weekly:
+    schedule:
+      interval: weekly
+      day: monday
+
 updates:
   - package-ecosystem: pip
     directory: /
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
-    groups:
-      # pyOpenSSL (needed by webauthn) only accepts a range of cryptography versions, so separate pull
-      # requests for the two fail whenever one gets ahead of the other
-      crypto:
-        patterns: ["cryptography", "pyopenssl"]
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
 
-  # CodeMirror and esbuild for the configuration editor (bundled into the image)
   - package-ecosystem: npm
     directory: /editor
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
-    groups:
-      codemirror:
-        patterns: ["@codemirror/*", "@lezer/*", "@replit/*"]
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
 
   - package-ecosystem: github-actions
     directory: /
-    schedule:
-      interval: weekly
-      day: monday
+    patterns: ["*"]
+    multi-ecosystem-group: weekly

@@ -19,8 +19,10 @@ jobs:
     if: github.event.pull_request.user.login == 'dependabot[bot]'
     runs-on: ubuntu-latest
     outputs:
+      # the highest change in the pull request, so a weekly batch with one major update counts as major
       update-type: ${{ steps.meta.outputs.update-type }}
       ecosystem: ${{ steps.meta.outputs.package-ecosystem }}
+      updates: ${{ steps.meta.outputs.updated-dependencies-json }}
     steps:
       - name: Read the update details
         id: meta
@@ -81,10 +83,17 @@ jobs:
               --description "Major dependency update, needs manual review" --force
             gh pr edit "$PR_URL" --add-label major-update
           fi
-          gh pr comment "$PR_URL" --body "@${OWNER} this is ${kind}. ${test} Nothing was merged automatically; review the release notes and merge it if it looks fine. For Python or editor updates, run the image workflow afterwards to publish a new image."
+          # one line per package: name, old → new version, and where (pip, npm, github_actions)
+          list="$(printf '%s' "${UPDATES:-[]}" | jq -r '.[] | "- `\(.dependencyName)` \(.prevVersion // "?") → \(.newVersion // "?") (\(.packageEcosystem // "?"))"' 2>/dev/null)"
+          count="$(printf '%s' "${UPDATES:-[]}" | jq 'length' 2>/dev/null || echo 0)"
+          if [ "${count:-0}" -gt 1 ]; then what="here are ${count} updates (the biggest is ${kind})"; else what="this is ${kind}"; fi
+          body="$(printf '@%s %s. %s\n\n%s\n\nNothing was merged automatically; review the release notes and merge it if it looks fine. For Python or editor updates, run the image workflow afterwards to publish a new image.' \
+            "$OWNER" "$what" "$test" "$list")"
+          gh pr comment "$PR_URL" --body "$body"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           OWNER: ${{ github.repository_owner }}
           UPDATE_TYPE: ${{ needs.check.outputs.update-type }}
+          UPDATES: ${{ needs.check.outputs.updates }}
           RESULT: ${{ needs.check.result }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
