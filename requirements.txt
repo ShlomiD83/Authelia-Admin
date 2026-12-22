@@ -10,7 +10,7 @@ PyYAML==6.0.4
 argon2-cffi==25.1.0
 cffi==2.1.1
 docker==7.2.0
-urllib3==2.8.0
+urllib3==2.8.1
 requests==2.34.2
 tzdata==2026.6
 segno==1.6.6
