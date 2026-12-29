@@ -83,8 +83,8 @@ jobs:
               --description "Major dependency update, needs manual review" --force
             gh pr edit "$PR_URL" --add-label major-update
           fi
-          # one line per package: name, old → new version, and where (pip, npm, github_actions)
-          list="$(printf '%s' "${UPDATES:-[]}" | jq -r '.[] | "- `\(.dependencyName)` \(.prevVersion // "?") → \(.newVersion // "?") (\(.packageEcosystem // "?"))"' 2>/dev/null)"
+          # one line per package: name, old → new version
+          list="$(printf '%s' "${UPDATES:-[]}" | jq -r '.[] | "- `\(.dependencyName)` \(.prevVersion // "?") → \(.newVersion // "?")"' 2>/dev/null)"
           count="$(printf '%s' "${UPDATES:-[]}" | jq 'length' 2>/dev/null || echo 0)"
           if [ "${count:-0}" -gt 1 ]; then what="here are ${count} updates (the biggest is ${kind})"; else what="this is ${kind}"; fi
           body="$(printf '@%s %s. %s\n\n%s\n\nNothing was merged automatically; review the release notes and merge it if it looks fine. For Python or editor updates, run the image workflow afterwards to publish a new image.' \
