@@ -124,6 +124,19 @@ T="$(csrf)"
 post /users/bob --data-urlencode "csrf=$T" --data-urlencode "action=password" --data-urlencode "password=New-smoke-pw-123"
 NEW_HASH="$(grep -A6 '^  bob:' "$DATA/users_database.yml" | grep password)"
 check "setting a password stores a new argon2id hash" bash -c "[ '$OLD_HASH' != '$NEW_HASH' ] && echo '$NEW_HASH' | grep -q 'argon2id'"
+# restoring one backup: Authelia still runs with the old file, so the Backups page offers a restart
+restore_newest() {  # $1: file name; restores its newest backup
+  local b; b="$(ls -t "$DATA/backups" | grep "^$1\." | head -1)"
+  get "/backups/$b"; T="$(csrf)"
+  post "/backups/$b" --data-urlencode "csrf=$T"
+}
+restart_offered() { landed_on "/backups?restored=1" && body_has "Backup restored" && body_has "to apply the restored file"; }
+cp "$DATA/configuration.yml" "$WORK/cfg-before-restore"
+restore_newest configuration.yml
+check "restoring a configuration backup offers an Authelia restart" restart_offered
+cat "$WORK/cfg-before-restore" > "$DATA/configuration.yml"
+restore_newest users_database.yml
+check "restoring a users backup offers an Authelia restart (users file not watched)" restart_offered
 # with authentication_backend.file.watch: true Authelia reloads the file itself, so no restart prompt
 awk '{print} /^    path: \/config\/users_database.yml/ {print "    watch: true"}' "$DATA/configuration.yml" \
   > "$WORK/cfg" && cat "$WORK/cfg" > "$DATA/configuration.yml"
@@ -133,6 +146,9 @@ post /users/alice --data-urlencode "csrf=$T" --data-urlencode "displayname=Alice
      --data-urlencode "email=alice@example.com" --data-urlencode "groups=admins"
 no_prompt() { landed_on "/users" && ! body_has "Users changed"; }
 check "no restart prompt when Authelia watches the users file" no_prompt
+restore_newest users_database.yml
+no_restore_prompt() { landed_on "/backups" && body_has "Restored users_database.yml" && ! body_has "Backup restored"; }
+check "no restart prompt after a users restore either, when Authelia watches the file" no_restore_prompt
 get /users/new
 T="$(csrf)"
 post /users/new --data-urlencode "csrf=$T" --data-urlencode "username=-all" --data-urlencode "password=Smoke-pw-12345" \

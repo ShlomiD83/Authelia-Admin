@@ -6,7 +6,10 @@ entries are headed by date. Changes not yet in a published image are listed unde
 
 ## Unreleased
 
-Nothing yet.
+### Fixed
+- Restoring a single configuration or users backup now offers **Restart Authelia now**, like an import does.
+  Before, it only said "Restored" while Authelia kept running with the old file. There is no prompt after a
+  users restore when the configuration has `authentication_backend.file.watch: true`.
 
 ## 2026-12-29 (image `2026.12.29-0721`)
 

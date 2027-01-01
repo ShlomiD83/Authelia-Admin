@@ -1798,7 +1798,7 @@ def backups():
               for k, t, h in BACKUP_GROUPS if by_cat[k] or k != "other"]
     at, keep, source = db_backup_schedule()
     return render_template("backups.html", groups=groups, page="backups", db_file=db_path(),
-                           imported=bool(request.args.get("imported")),
+                           imported=bool(request.args.get("imported")), restored=bool(request.args.get("restored")),
                            db_exists=os.path.isfile(db_path()), db_auto=at, db_keep=keep, db_source=source,
                            db_time_value="%02d:%02d" % (at or ENV_DB_BACKUP_AT or (3, 0)),
                            db_next=next_db_backup(), db_last=latest_db_backup_time(), db_state=db_backup_state)
@@ -2214,7 +2214,10 @@ def backup_view(name):
         atomic_write(target, content)
         audit("Backup restored", base, "from " + name)
         flash(f"Restored {base} from {name}.", "ok")
-        return redirect(url_for("backups"))
+        # Authelia still runs with the old file: offer a restart, unless it reloads the users file by itself
+        if target == USERS_FILE and users_watched():
+            return redirect(url_for("backups"))
+        return redirect(url_for("backups", restored=1))
     # What a restore would change: current file -> this backup.
     diff = make_diff(read_text(target), content, "current", name) if target else []
     return render_template("backup_view.html", name=name, content=content, page="backups", diff=diff,

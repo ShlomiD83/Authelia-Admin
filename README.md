@@ -374,7 +374,7 @@ Replace `authelia` in `-allowPOST` with your Authelia container name. The proxy 
 
 ### Restore from a backup
 
-- **Configuration and users:** Backups page, open the file, review "Changes if restored", click **Restore**. The current file is backed up first.
+- **Configuration and users:** Backups page, open the file, review "Changes if restored", click **Restore**. The current file is backed up first, and the page then offers to restart Authelia, which keeps using the old file until it restarts (no offer for the users file when Authelia watches it).
 - **Database:** download the backup, stop Authelia, replace the SQLite file, start Authelia. Database backups contain 2FA secrets (encrypted with your storage encryption key); keep that key separately.
 
 ### Install as an app
