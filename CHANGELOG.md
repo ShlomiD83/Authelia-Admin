@@ -6,6 +6,10 @@ entries are headed by date. Changes not yet in a published image are listed unde
 
 ## Unreleased
 
+Nothing yet.
+
+## 2027-01-01 (image `2027.01.01-2021`)
+
 ### Fixed
 - Restoring a single configuration or users backup now offers **Restart Authelia now**, like an import does.
   Before, it only said "Restored" while Authelia kept running with the old file. There is no prompt after a
